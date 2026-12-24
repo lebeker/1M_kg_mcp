@@ -1,0 +1,31 @@
+---
+type: Design decision
+title: Widgets
+description: How authors supply code and share components.
+timestamp: 2026-12-23T22:03:48Z
+---
+
+# Widgets
+
+A widget is a reusable JavaScript component with a declared input interface.
+Developers and agents use the same `createWidget` tool. The platform supplies
+the wrapper. Authors supply the widgets.
+
+- Accept browser-ready JavaScript, an input description and dependencies.
+  Declare React as a dependency and keep it out of the component bundle.
+- The backend [resolves the input](./discovery.md) and assembles HTML with
+  the selected data, esm.sh imports, the widget module and React startup code.
+  The client runs the code. The backend neither executes nor compiles it.
+- A widget can run alone as an MCP App or as a named component in a
+  [template](./templates.md). The catalog exposes interfaces and dependencies.
+
+Shared widgets carry an unverified flag and a visible warning so authors can
+inspect them before reuse. Users can report a widget. A warning communicates
+trust status and provides no execution isolation. Personal widgets need no
+publication review.
+
+## Deferred
+
+Keep dependency versions grouped by library. Resolve incompatible combinations
+when they arise. Whether templates pin widget revisions or follow updates is
+open. Nested widgets, ratings, screenshots and review of popular widgets can wait.

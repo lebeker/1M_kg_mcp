@@ -1,0 +1,15 @@
+---
+okf_version: "0.1"
+---
+
+# MCP design decisions
+
+Update the relevant page when a decision changes. The implementation roadmap
+tracks delivery stages. Deferred ideas stay with their design notes.
+
+- [Widgets](./widgets.md) — How authors supply code and share components.
+- [Discovery and input binding](./discovery.md) — How tools match data to widgets in both directions.
+- [Templates](./templates.md) — How full applications use graphs in a browser tab.
+- [Platform architecture](./architecture.md) — Application boundaries, graph operations and storage candidates.
+- [Authentication and authorization](./authentication.md) — Web sign-in, account linking and MCP client access.
+- [MCP proof of concept](./poc.md) — Test graph discovery, widget delivery and browser application launch.
