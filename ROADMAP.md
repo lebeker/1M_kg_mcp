@@ -1,6 +1,6 @@
 # MCP implementation roadmap
 
-**Status — design only.** The milestones below are proposed. Start with M1.
+**M1 complete.** See the [local verification steps](README.md#run-m1). M2 is next.
 Each stage ends with a working result that the next stage can build on.
 
 | Stage | Milestones | Result |
