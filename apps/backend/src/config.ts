@@ -2,7 +2,7 @@ import type { Caller } from './models/caller';
 
 export const { version }: { version: string } = require('../package.json');
 export const HOST = '127.0.0.1';
-export const PORT = 3100;
+export const PORT = 41731;
 export const MCP_PATH = '/mcp';
 export const MCP_SERVER = { name: 'kg-mcp', version };
 export const MCP_HOST_ORIGIN = process.env.MCP_HOST_ORIGIN ?? 'http://localhost:8080';
