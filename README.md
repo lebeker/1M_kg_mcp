@@ -40,7 +40,7 @@ pnpm lookup biology P1
 
 Both should show `demo-reader` and “Replicative lifespan in budding yeast”.
 Try `pnpm lookup materials P3` for the second graph. The in-memory store
-implements the GraphStore interface with the [POC fixtures](docs/poc.md).
+implements the shared Storage interface with the [POC fixtures](docs/poc.md).
 
 Stop the backend with Ctrl+C and run `pnpm mcp` in its place. Repeat
 `pnpm lookup biology P1`. Expect the same result. The following request

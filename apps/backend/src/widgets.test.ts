@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { start } from './main';
+import { WidgetOperations } from './operations/widgets';
 
 const fixture = JSON.parse(readFileSync(join(__dirname, '../../../examples/publications.json'), 'utf8'));
 
@@ -71,4 +72,14 @@ test('a widget cannot access nodes outside the caller grants', async t => {
   assert.equal(denied.isError, true);
   assert.match(JSON.stringify(denied.content), /Node not found/);
   assert.equal(denied.structuredContent, undefined);
+});
+
+test('private widget lookup is scoped to the owner in the shared catalog', async t => {
+  const app = await start(false, 0);
+  t.after(() => app.close());
+  const widgets = app.get(WidgetOperations);
+  const owner = { userId: 'owner', grants: [] };
+  const { widgetId } = await widgets.create(owner, fixture);
+  assert.equal((await widgets.get(owner, widgetId)).widgetId, widgetId);
+  await assert.rejects(widgets.get({ userId: 'other', grants: [] }, widgetId), /Widget not found/);
 });

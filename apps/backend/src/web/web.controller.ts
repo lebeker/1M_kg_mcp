@@ -1,11 +1,12 @@
-import { Controller, Get, Inject, Module, NotFoundException, Param } from '@nestjs/common';
-import { Caller, GraphModule, GraphOperations, LookupError } from './graph';
+import { Controller, Get, Inject, NotFoundException, Param } from '@nestjs/common';
+import { CALLER, Caller } from '../models/caller';
+import { GraphOperations, LookupError } from '../operations/graph';
 
 @Controller('api/graphs')
-class WebController {
+export class WebController {
   constructor(
     private readonly graph: GraphOperations,
-    @Inject('Caller') private readonly caller: Caller,
+    @Inject(CALLER) private readonly caller: Caller,
   ) {}
 
   @Get(':graphId/nodes/:id')
@@ -18,6 +19,3 @@ class WebController {
     }
   }
 }
-
-@Module({ imports: [GraphModule], controllers: [WebController] })
-export class WebModule {}
