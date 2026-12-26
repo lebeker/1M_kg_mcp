@@ -13,3 +13,4 @@ tracks delivery stages. Deferred ideas stay with their design notes.
 - [Platform architecture](./architecture.md) — Application boundaries, graph operations and storage candidates.
 - [Authentication and authorization](./authentication.md) — Web sign-in, account linking and MCP client access.
 - [MCP proof of concept](./poc.md) — Test graph discovery, widget delivery and browser application launch.
+- [M2 widget delivery](./m2.md) — Repeat the local host checks and review results.

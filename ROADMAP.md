@@ -1,6 +1,6 @@
 # MCP implementation roadmap
 
-**M1 complete.** See the [local verification steps](README.md#run-m1). M2 is next.
+**M1 complete.** See the [local verification steps](README.md#run-m1). M2 is in progress. [Local host passed](docs/m2.md). Private ChatGPT verification remains open.
 Each stage ends with a working result that the next stage can build on.
 
 | Stage | Milestones | Result |

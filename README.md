@@ -57,3 +57,7 @@ Rebuild after backend changes.
 **Local use only.** Both modes bind to loopback and inject the same test
 caller with read grants on both graphs. Anyone who can reach the server
 has those grants. Hosted authentication and widget rendering are outside M1.
+
+## Run M2
+
+See [widget registration, local host setup and test results](docs/m2.md).
