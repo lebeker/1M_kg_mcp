@@ -41,7 +41,9 @@ test('one cached resource serves independent widget calls with validated binding
   assert.deepEqual(tool?._meta?.ui, { resourceUri: uri });
   const [resource] = (await client.readResource({ uri })).contents;
   assert.equal(resource.mimeType, 'text/html;profile=mcp-app');
-  assert.ok("text" in resource);
+  assert.ok('text' in resource);
+  assert.doesNotMatch(String(resource.text), /data:text\/javascript/);
+  assert.match(String(resource.text), /import \{ App \} from "https:\/\/esm\.sh\/@modelcontextprotocol\/ext-apps@/);
   assert.doesNotMatch(String(resource.text), /Replicative lifespan|Ageing of steel/);
   const show = (graphId: string, papers: unknown) =>
     call('displayWidget', { widgetId, graphId, bindings: { papers } });

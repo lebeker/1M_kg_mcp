@@ -10,7 +10,6 @@
     "test": "tsc && node --test dist/*.test.js"
   },
   "dependencies": {
-    "@modelcontextprotocol/ext-apps": "1.7.5",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@nestjs/common": "^11",
     "@nestjs/core": "^11",

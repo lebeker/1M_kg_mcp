@@ -1,7 +1,6 @@
 import { MODULE_ORIGIN, version } from '../../config';
-import { readFileSync } from 'node:fs';
 
-const sdk = readFileSync(require.resolve('@modelcontextprotocol/ext-apps/app-with-deps')).toString('base64');
+const sdk = `${MODULE_ORIGIN}/@modelcontextprotocol/ext-apps@1.7.5/app-with-deps?bundle`;
 export const uri = 'ui://kg/widget.html';
 export const mimeType = 'text/html;profile=mcp-app';
 export const csp = { resourceDomains: [MODULE_ORIGIN] };
@@ -12,7 +11,7 @@ export const html = `<!doctype html>
 <style>body{font:16px system-ui;color:light-dark(#222,#eee);color-scheme:light dark}</style>
 <div id="root">Waiting for widget…</div>
 <script type="module">
-import { App } from "data:text/javascript;base64,${sdk}";
+import { App } from "${sdk}";
 const app = new App({ name: "kg-widget", version: "${version}" });
 const target = document.getElementById("root");
 app.ontoolresult = async result => {
