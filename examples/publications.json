@@ -1,0 +1,8 @@
+{
+  "name": "Publications",
+  "inputs": {
+    "papers": { "nodeType": "publication", "many": true, "description": "Papers to read" }
+  },
+  "dependencies": { "react": "19.2.0" },
+  "code": "import { createElement as h } from 'react'; export default function Publications({papers}) { return papers.map(p => h('article', {key:p.id}, h('h2', null, p.title), h('p', null, p.summary))); }"
+}
