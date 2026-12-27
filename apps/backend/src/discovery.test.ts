@@ -4,9 +4,11 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { start } from './main';
+import type { SearchQuery } from './operations/search';
+import { MemoryStorage } from './testing/memory.storage';
 import { GraphOperations } from './operations/graph';
-import { importGraph } from './storage/import';
-import biology from './storage/biology.json';
+import { loadKgGraph } from './testing/load-kg-graph';
+import biology from './testing/fixtures/biology.json';
 
 const query = 'What do we have on cellular ageing in yeast?';
 const paraphrase = 'Studies on senescence of Saccharomyces cells';
@@ -18,7 +20,7 @@ const inputs = {
 };
 
 test('kg/1 importer checks identity and references and respects edge direction', () => {
-  const load = (changes: object) => importGraph('demo', { ...biology, ...changes });
+  const load = (changes: object) => loadKgGraph('demo', { ...biology, ...changes });
   assert.throws(() => load({ meta: { schema: 'kg/2', title: 'Test' } }));
   assert.throws(() => load({ nodes: [...biology.nodes, biology.nodes[0]] }), /Duplicate/);
   assert.throws(() => load({ edges: [{ from: 'T1', to: 'missing' }] }), /endpoint/);
@@ -27,7 +29,7 @@ test('kg/1 importer checks identity and references and respects edge direction',
     .nodes.map(n => n.links), [['T1'], [], []]);
 });
 
-test('MCP and web rank fragments and typed nodes and resolve named inputs', async t => {
+test('MCP and web agree on dummy search results and named inputs', async t => {
   const app = await start(false, 0);
   const base = await app.getUrl();
   const client = new Client({ name: 'discovery-test', version: '1' });
@@ -90,4 +92,24 @@ test('discovery cannot expand caller grants, even through a graph input', async 
     inputs: { source: { kind: 'graph', description: 'biology' } },
   });
   assert.deepEqual(result, { props: { source: null }, missing: ['source'] });
+});
+
+test('search provider receives authorized IDs and binding intent independently of storage', async () => {
+  const calls: SearchQuery[] = [];
+  const node = loadKgGraph('demo', biology).nodes[0];
+  const graph = new GraphOperations(new MemoryStorage(new Map()), {
+    async search(request) {
+      calls.push(request);
+      return { graphs: [], fragments: [], nodes: [{ node, score: 1, evidence: [{ field: 'title' }] }] };
+    },
+  });
+  const caller = { userId: 'reader', grants: [{ graphId: 'demo', permission: 'read' as const }] };
+  await graph.search(caller, { query, graphId: 'denied' });
+  await graph.search(caller, { query });
+  const result = await graph.resolveInputs(caller, { inputs: { papers: inputs.papers } });
+  assert.deepEqual(result, { props: { papers: [node] }, missing: [] });
+  assert.deepEqual(calls, [
+    { graphIds: ['demo'], query, nodeType: undefined, purpose: 'discovery' },
+    { graphIds: ['demo'], query, nodeType: 'publication', purpose: 'binding' },
+  ]);
 });

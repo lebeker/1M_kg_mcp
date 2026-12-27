@@ -9,7 +9,7 @@ const document = z.object({
   edges: z.array(edge),
 });
 
-export function importGraph(graphId: string, source: unknown): Graph {
+export function loadKgGraph(graphId: string, source: unknown): Graph {
   const { meta, nodes, edges } = document.parse(source);
   const records = new Map<string, GraphNode>();
   for (const { id, kind, label, desc } of nodes) {

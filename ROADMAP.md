@@ -1,8 +1,8 @@
 # MCP implementation roadmap
 
 **Stage 1 complete.** [M1](README.md#run-m1) and [M2](docs/m2.md) passed.
-Stage 2 is underway. [M3](docs/discovery.md#m3-api) passed the automated
-discovery checks. Next up is M4, widget discovery and display by subject.
+[M3](docs/discovery.md#m3-api) is in progress. The demo uses a test double.
+Semantic ranking and binding quality still need verification with a real provider.
 
 Each stage ends with a working result that the next stage can build on.
 

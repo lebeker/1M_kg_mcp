@@ -21,8 +21,11 @@ fragment and cloning a fragment into an independently editable graph.
 Web and MCP call shared operations for permissions and input binding.
 Models define the data and input schemas. MCP owns tool registration and
 the HTML wrapper. One NestJS storage provider implements the asynchronous
-`Storage` contract for both graph nodes and private widgets. The POC uses
-`MemoryStorage`. M6 will select persistent adapters behind that contract.
+`Storage` contract for both graph nodes and private widgets. The demo temporarily seeds
+`MemoryStorage` from test fixtures. Remove that factory when M6 installs
+persistent adapters. The separate `SearchProvider` receives authorized graph
+IDs and type constraints so a database can filter candidates before ranking.
+`DummySearch` is a test double for exercising the API until real search is wired.
 
 ## Open storage choices
 

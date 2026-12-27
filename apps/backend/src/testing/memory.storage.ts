@@ -1,19 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import type { Graph } from '../models/graph';
 import type { Widget, WidgetDefinition } from '../models/widget';
-import { Storage } from './storage';
-
-import biology from './biology.json';
-import materials from './materials.json';
-import { importGraph } from './import';
+import { Storage } from '../storage/storage';
 
 export class MemoryStorage extends Storage {
   private readonly widgets = new Map<string, { ownerId: string; widget: Widget }>();
 
-  private readonly graphs = new Map<string, Graph>([
-    ['biology', importGraph('biology', biology)],
-    ['materials', importGraph('materials', materials)],
-  ]);
+  constructor(private readonly graphs: Map<string, Graph>) {
+    super();
+  }
 
   async findGraph(graphId: string) {
     return this.graphs.get(graphId);

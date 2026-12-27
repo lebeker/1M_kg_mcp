@@ -62,7 +62,11 @@ has those grants. Hosted authentication and widget rendering are outside M1.
 
 See [widget registration, local host setup and test results](docs/m2.md).
 
-## Run M3
+## Run the M3 demo
+
+**Temporary test setup.** The app uses in-memory test graphs and a dummy
+search provider. The examples exercise API wiring only. Semantic search
+is still pending.
 
 After `pnpm build` and `pnpm start`, try a paraphrase through the web API.
 

@@ -14,9 +14,7 @@ export async function bindInputs(
     if (!Object.hasOwn(bindings, key)) throw new LookupError('Invalid binding for ' + key);
     if ('kind' in spec) {
       if (ids !== graphId) throw new LookupError('Invalid graph binding for ' + key);
-      const [record] = await graph.accessibleGraphs(caller, graphId);
-      if (!record) throw new LookupError('Graph not found');
-      props[key] = record;
+      props[key] = await graph.getGraph(caller, graphId);
       continue;
     }
     if (Array.isArray(ids) !== spec.many)

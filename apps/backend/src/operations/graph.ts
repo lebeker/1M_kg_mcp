@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import type { Graph, searchRequest } from '../models/graph';
 import type { resolutionRequest } from '../models/widget';
-import { fits, search } from './search';
+import { SearchProvider, SearchQuery, SearchResults } from './search';
 import { Injectable } from '@nestjs/common';
 import type { Caller } from '../models/caller';
 import { Storage } from '../storage/storage';
@@ -10,33 +10,48 @@ export class LookupError extends Error {}
 
 @Injectable()
 export class GraphOperations {
-  constructor(private readonly store: Storage) {}
+  constructor(private readonly store: Storage, private readonly provider: SearchProvider) {}
 
-  async accessibleGraphs(caller: Caller, graphId?: string) {
+  private readableIds(caller: Caller, graphId?: string) {
     const ids = new Set(caller.grants.filter(g =>
       g.permission === 'read' && (graphId === undefined || graphId === g.graphId)
     ).map(g => g.graphId));
-    const graphs = await Promise.all([...ids].map(id => this.store.findGraph(id)));
-    return graphs.filter(g => g !== undefined);
+    return [...ids];
+  }
+
+  async getGraph(caller: Caller, graphId: string) {
+    if (!this.readableIds(caller, graphId).length) throw new LookupError('Graph not found');
+    const graph = await this.store.findGraph(graphId);
+    if (!graph) throw new LookupError('Graph not found');
+    return graph;
+  }
+
+  private async runSearch(request: SearchQuery): Promise<SearchResults> {
+    if (!request.graphIds.length) return { graphs: [], fragments: [], nodes: [] };
+    return this.provider.search(request);
   }
 
   async search(caller: Caller, request: z.infer<typeof searchRequest>) {
-    const graphs = await this.accessibleGraphs(caller, request.graphId);
-    return search(graphs, request.query, request.nodeType);
+    return this.runSearch({
+      graphIds: this.readableIds(caller, request.graphId),
+      query: request.query, nodeType: request.nodeType, purpose: 'discovery',
+    });
   }
 
   async resolveInputs(caller: Caller, request: z.infer<typeof resolutionRequest>) {
-    const graphs = await this.accessibleGraphs(caller, request.graphId);
+    const graphIds = this.readableIds(caller, request.graphId);
     const props: Record<string, Graph | Graph['nodes'] | Graph['nodes'][number] | null> = {};
     const missing: string[] = [];
     for (const [name, spec] of Object.entries(request.inputs)) {
+      const { graphs, nodes } = await this.runSearch({
+        graphIds, query: spec.description, purpose: 'binding',
+        nodeType: 'nodeType' in spec ? spec.nodeType : undefined,
+      });
       if ('kind' in spec) {
-        const best = search(graphs, spec.description).graphs.find(hit => fits(spec.description, hit));
-        props[name] = graphs.find(g => g.graphId === best?.graphId) ?? null;
+        const [best] = graphs;
+        props[name] = best ? await this.getGraph(caller, best.graphId) : null;
         if (!best) missing.push(name);
       } else {
-        const nodes = search(graphs, spec.description, spec.nodeType).nodes
-          .filter(hit => fits(spec.description, hit));
         props[name] = spec.many ? nodes.map(hit => hit.node) : nodes[0]?.node ?? null;
         if (!nodes.length) missing.push(name);
       }

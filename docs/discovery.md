@@ -47,8 +47,8 @@ See the [acceptance scenario](./poc.md) for the test inputs.
 
 ## M3 API
 
-The backend imports [Biology](../apps/backend/src/storage/biology.json) and
-[Materials](../apps/backend/src/storage/materials.json) at startup. The
+The temporary demo imports [Biology](../apps/backend/src/testing/fixtures/biology.json) and
+[Materials](../apps/backend/src/testing/fixtures/materials.json) at startup. The
 `kg/1` projection reads the graph title, node IDs, labels, kinds and optional
 descriptions, plus edge endpoints, directions and labels. It rejects duplicate
 node IDs and dangling edges. Graph IDs come from the storage registration.
@@ -70,12 +70,13 @@ For `searchGraphs`, try the following request.
 
 Each fragment represents one edge and its endpoints. Optional `nodeType`
 restricts node candidates and requires a matching endpoint in a fragment.
-A connected topic can still explain a publication match. Evidence lists
-normalized terms, source fields, weights and applicable node IDs. The score
-sums the strongest contribution per term. Titles count 3, summaries and
-edge labels count 2, and neighboring node text counts 1 for node ranking.
-The offline English vocabulary covers a limited set of synonyms and word
-forms. Unfamiliar paraphrases can miss.
+A connected topic can still explain a publication match.
+
+**Temporary search double.** The demo injects [DummySearch](../apps/backend/src/testing/dummy-search.ts)
+through [SearchProvider](../apps/backend/src/operations/search.ts). Its hand-written
+vocabulary includes the example paraphrase. It exercises transport, permissions
+and result shapes. Replace this provider before evaluating semantic quality.
+The demo has only one edge, so it cannot establish relative fragment ranking.
 
 For `resolveInputs`, pass the same input declarations accepted by `createWidget`.
 
@@ -89,8 +90,9 @@ For `resolveInputs`, pass the same input declarations accepted by `createWidget`
 }
 ```
 
-Binding requires a positive match covering at least half the distinct
-subject terms after normalization and stop-word removal. Lists keep all
+The dummy accepts half the distinct normalized query terms. This produces
+false positives. For example, “yeast ageing” also binds the steel paper.
+This threshold is private to the test double. Lists keep all
 qualifying nodes in rank order. Single inputs take the first match.
 Graph props include all nodes and edges of the chosen graph. Missing
 singles and graphs return `null`, missing lists return `[]`.
