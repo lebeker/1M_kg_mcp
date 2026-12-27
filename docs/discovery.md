@@ -27,8 +27,8 @@ a widget with a `papers` parameter is shown below. The wire format is open.
 With a graph ID, search within that graph. Without one, use the description
 to find plausible graphs. A named input may describe one typed node, a list
 of typed nodes or a graph. Check structure and rank candidates by meaning.
-The tool fetches the matching data and embeds only the resolved input in
-the MCP App HTML.
+The tool fetches the matching data and delivers only the resolved input
+as widget props in the per-call tool result. See the [M2 check](./m2.md).
 
 In the other direction, the UI can suggest compatible widgets for a selected
 node, subgraph or graph. A preference tool could remember the user's choice.

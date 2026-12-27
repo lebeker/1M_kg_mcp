@@ -29,10 +29,10 @@ pnpm start
 Leave the backend running. In another terminal run `pnpm web` and open
 the URL Vite prints (normally http://127.0.0.1:5186). The page loads
 Biology / P1 via `GET /api/graphs/biology/nodes/P1`. Vite forwards API
-requests to the backend on port 3100.
+requests to the backend on port 41731.
 
 In a third terminal run the SDK client against the Streamable HTTP endpoint
-at `http://127.0.0.1:3100/mcp`. It calls `getNode` with `graphId` and `id`.
+at `http://127.0.0.1:41731/mcp`. It calls `getNode` with `graphId` and `id`.
 
 ```sh
 pnpm lookup biology P1
@@ -40,14 +40,14 @@ pnpm lookup biology P1
 
 Both should show `demo-reader` and “Replicative lifespan in budding yeast”.
 Try `pnpm lookup materials P3` for the second graph. The in-memory store
-implements the GraphStore interface with the [POC fixtures](docs/poc.md).
+implements the shared Storage interface with the [POC fixtures](docs/poc.md).
 
 Stop the backend with Ctrl+C and run `pnpm mcp` in its place. Repeat
 `pnpm lookup biology P1`. Expect the same result. The following request
 should now return HTTP 404 because the web module is absent.
 
 ```sh
-curl -i http://127.0.0.1:3100/api/graphs/biology/nodes/P1
+curl -i http://127.0.0.1:41731/api/graphs/biology/nodes/P1
 ```
 
 The integration tests launch both configurations on ephemeral ports, compare
@@ -57,3 +57,7 @@ Rebuild after backend changes.
 **Local use only.** Both modes bind to loopback and inject the same test
 caller with read grants on both graphs. Anyone who can reach the server
 has those grants. Hosted authentication and widget rendering are outside M1.
+
+## Run M2
+
+See [widget registration, local host setup and test results](docs/m2.md).
