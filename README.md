@@ -61,3 +61,17 @@ has those grants. Hosted authentication and widget rendering are outside M1.
 ## Run M2
 
 See [widget registration, local host setup and test results](docs/m2.md).
+
+## Run M3
+
+After `pnpm build` and `pnpm start`, try a paraphrase through the web API.
+
+```sh
+curl -s http://127.0.0.1:41731/api/graphs/search \
+  -H 'Content-Type: application/json' \
+  -d '{"query":"Studies on senescence of Saccharomyces cells","nodeType":"publication"}'
+```
+
+Expect Biology, the T1–P1 edge and P1 as the first publication.
+See the [M3 API](docs/discovery.md#m3-api) for the equivalent MCP calls and
+input resolution. Run `pnpm test` to check both transports.

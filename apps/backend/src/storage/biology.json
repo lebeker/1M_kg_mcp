@@ -1,0 +1,34 @@
+{
+  "meta": {
+    "schema": "kg/1",
+    "title": "Biology"
+  },
+  "nodes": [
+    {
+      "id": "P1",
+      "kind": "publication",
+      "label": "Replicative lifespan in budding yeast",
+      "desc": "Counts the buds produced by individual yeast cells over their lifetime."
+    },
+    {
+      "id": "P2",
+      "kind": "publication",
+      "label": "Yeast fermentation temperatures",
+      "desc": "Compares fermentation rates across a range of temperatures."
+    },
+    {
+      "id": "T1",
+      "kind": "topic",
+      "label": "Cellular ageing in yeast",
+      "desc": "How yeast cells change as they divide."
+    }
+  ],
+  "edges": [
+    {
+      "from": "T1",
+      "to": "P1",
+      "label": "includes",
+      "dir": "in"
+    }
+  ]
+}

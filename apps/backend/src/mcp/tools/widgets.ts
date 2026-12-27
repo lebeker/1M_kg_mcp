@@ -28,7 +28,7 @@ export function registerWidgetTools(server: McpServer, caller: Caller, widgets: 
   });
   server.registerTool('displayWidget', {
     annotations: { readOnlyHint: true, openWorldHint: false },
-    description: 'Display a widget using named node IDs or arrays of IDs in one graph.',
+    description: 'Display a widget using named graph IDs, node IDs or arrays of node IDs in one graph.',
     inputSchema: display,
     _meta: { ui: { resourceUri: uri } },
   }, async request => {

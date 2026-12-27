@@ -1,7 +1,8 @@
 # MCP implementation roadmap
 
 **Stage 1 complete.** [M1](README.md#run-m1) and [M2](docs/m2.md) passed.
-Next up is M3, graph discovery and widget input resolution.
+Stage 2 is underway. [M3](docs/discovery.md#m3-api) passed the automated
+discovery checks. Next up is M4, widget discovery and display by subject.
 
 Each stage ends with a working result that the next stage can build on.
 

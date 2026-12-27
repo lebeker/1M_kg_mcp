@@ -1,16 +1,20 @@
 import { z } from 'zod';
+import { identifier } from './graph';
 import { REACT_VERSION } from '../config';
 
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/);
 const version = z.string().regex(/^\d+\.\d+\.\d+$/);
+export const inputs = z.record(name, z.union([
+  z.object({ nodeType: identifier, many: z.boolean(), description: identifier }).strict(),
+  z.object({ kind: z.literal('graph'), description: identifier }).strict(),
+])).refine(inputs => Object.keys(inputs).length > 0);
+
+export const resolutionRequest = z.object({ graphId: identifier.optional(), inputs }).strict();
+
 export const definition = z.object({
   name: z.string().trim().min(1),
   code: z.string().trim().min(1).max(64000),
-  inputs: z.record(name, z.object({
-    nodeType: z.enum(['publication', 'topic']),
-    many: z.boolean(),
-    description: z.string().trim().min(1),
-  })).refine(inputs => Object.keys(inputs).length > 0),
+  inputs,
   dependencies: z.record(z.string().regex(/^(@[a-z0-9-]+\/)?[a-z0-9-]+$/), version)
     .refine(deps => deps.react === REACT_VERSION && !('react-dom' in deps),
       `Declare react ${REACT_VERSION}. The wrapper supplies react-dom.`),

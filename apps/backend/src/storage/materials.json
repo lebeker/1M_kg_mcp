@@ -1,0 +1,15 @@
+{
+  "meta": {
+    "schema": "kg/1",
+    "title": "Materials"
+  },
+  "nodes": [
+    {
+      "id": "P3",
+      "kind": "publication",
+      "label": "Ageing of steel components",
+      "desc": "Tracks changes in steel after repeated heating and cooling."
+    }
+  ],
+  "edges": []
+}
