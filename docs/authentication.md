@@ -14,7 +14,7 @@ caller identity. Shared operations check the user's rights to each resource.
 An isolated POC can inject a fixed test identity. Hosted deployments disable
 this option and reject missing or invalid credentials on protected endpoints.
 
-## M6 — Web sign-in
+## M8 — Web sign-in
 
 Proposed initial providers are Google and GitHub. Consider Apple later.
 On first sign-in, associate the provider and its stable user ID with an
@@ -24,7 +24,7 @@ control of that identity. Matching email addresses alone never merge accounts.
 Passport.js is a candidate for social login. The choice of OAuth authorization
 server remains open. A managed provider could handle both functions.
 
-## M6 — Remote MCP access
+## M8 — Remote MCP access
 
 1. The HTTP MCP server advertises its authorization server through OAuth
    protected resource metadata. The client starts an OAuth 2.1 authorization

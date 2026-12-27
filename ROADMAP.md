@@ -1,16 +1,17 @@
 # MCP implementation roadmap
 
 **Stage 1 complete.** [M1](README.md#run-m1) and [M2](docs/m2.md) passed.
-Next up is M3, graph discovery and widget input resolution.
+Next up is M3, database selection and persistent storage.
 
 Each stage ends with a working result that the next stage can build on.
 
 | Stage | Milestones | Result |
 | --- | --- | --- |
 | 1. Technical proof | M1–M2 | A real MCP host renders an author-supplied widget with the right data for each call. |
-| 2. Product POC | M3–M5 | An agent finds graph data and uses the same widget in chat and in a full browser application. |
-| 3. Hosted beta | M6–M8 | Separate users can manage apps, share graph fragments and clone them independently. |
-| 4. Paid service | M9–M10 | Users can collaborate on persistent graphs and manage a subscription. |
+| 2. Graph database | M3–M5 | An agent can create, edit and search persistent graphs through MCP. |
+| 3. Product POC | M6–M7 | An agent uses the same widget in chat and in a full browser application. |
+| 4. Hosted beta | M8–M9 | Users can authorize clients, share data, clone fragments and collaborate. |
+| 5. Paid service | M10 | Users can manage a subscription. |
 
 ## Stage 1 — Prove code delivery
 
@@ -41,27 +42,70 @@ and repeat the lookup. Record the commands for a clean checkout.
 records correctly. Record how each call receives its data. A standalone browser
 preview alone cannot establish MCP compatibility.
 
-## Stage 2 — Prove the complete workflow
+## Stage 2 — Build a graph database an agent can use
 
-**POC definition** — Starting with a subject and no graph ID, an agent can
-discover relevant data, register or select a suitable widget, display it in
-an MCP App and reuse it in a hosted application with its own interaction logic.
-The [acceptance scenario](docs/poc.md) defines the inputs and expected results.
+Keep the fixed test identity for local development through M7. Enforce
+permissions in shared operations from the first write. The agent must be
+able to populate an empty database before we evaluate discovery.
 
-### M3 · Find graphs and resolve widget inputs · requires M1
+### M3 · Select a database and persist graph data · requires M1 and M2
 
-- Load the test graphs through a `kg/1` importer. Search graphs, fragments
-  and individual nodes. Include evidence for why each result matched.
-- Implement [input binding](docs/discovery.md) for a node, a list of nodes
-  and a graph description. Apply graph scope and type constraints before
-  ranking by meaning. Return an explicit empty result when nothing fits.
+- Define stable IDs, graph membership, node and edge properties, ownership
+  and external references. Specify how to represent fragment boundaries
+  and clone provenance.
+- Compare [storage candidates](docs/architecture.md) on graph traversal,
+  overlapping graphs, edits and fragment copies. Record latency, operating
+  cost and how each option supports filtered vector search. Document the
+  choice and how M5 will index changes.
+- Implement the database adapter, schema migrations and local setup.
+  Persist graphs, nodes, edges, widgets and ownership. Keep synthetic
+  fixtures and in-memory storage confined to tests.
 
-**Exit** — A paraphrased query finds the expected fragment. A structurally
-valid but irrelevant record ranks below it. An explicit graph ID confines
-the search even when another graph has a better match.
+**Exit** — Start with an empty database. Write a graph with two connected
+nodes and a widget through the storage interface. Restart the backend and
+database. Read back the same IDs, properties, edge and ownership without
+reloading fixtures. Document how to repeat this from a clean checkout.
 
-### M4 · Discover widgets in both directions · requires M2 and M3
+### M4 · Create and edit graphs through MCP and the web API · requires M3
 
+- Expose shared operations to create, list, inspect, update and delete
+  graphs, nodes and edges. Support neighborhood traversal by ID.
+- Support batch writes and `kg/1` import and export. Define validation,
+  transaction boundaries and error reporting for invalid references.
+- Check write access before applying changes. Define what happens to
+  incident edges when a node is deleted.
+
+**Exit** — Starting with an empty database, an agent builds a graph through
+MCP, edits it, traverses an edge and deletes a node. Verify the resulting
+graph through the web API. Round-trip a `kg/1` export and verify that a
+rejected write leaves the graph unchanged.
+
+### M5 · Index and search live graph data · requires M4
+
+- Generate embeddings and query a real vector index. Specify when creates,
+  edits and deletions become searchable and how to rebuild the index.
+- Search graphs, fragments and nodes. Apply caller permissions, graph scope
+  and type constraints before ranking. Include match evidence and return
+  an explicit empty result when nothing fits.
+- Evaluate unseen subjects, paraphrases, unrelated records of the same type,
+  competing fragments and queries with no relevant results. Record the
+  queries, expected results, observed rankings and latency.
+
+**Exit** — Use M4 to add data. A paraphrase finds the expected fragment
+ahead of competing fragments. An explicit graph ID excludes a better match
+elsewhere. Edit the data and verify the ranking reflects the change. Delete
+it and verify it disappears from search, including after an index rebuild.
+
+## Stage 3 — Prove the complete widget workflow
+
+Load the [acceptance scenario](docs/poc.md) through M4. Starting with a
+subject and no graph ID, an agent discovers relevant data, registers or
+selects a widget, displays it in an MCP App and reuses it in a browser app.
+
+### M6 · Discover widgets and resolve their inputs · requires M2 and M5
+
+- Implement [input binding](docs/discovery.md) for a single typed node,
+  a list of typed nodes or a graph description using M5 search.
 - Expose available widgets, interfaces and dependencies through MCP.
   Given selected data, suggest compatible widgets in the web UI.
 - Given a widget and a subject, resolve its named inputs and display the
@@ -71,9 +115,9 @@ the search even when another graph has a better match.
 request. The agent supplies neither hand-picked node IDs nor field mappings
 for the subject request.
 
-### M5 · Launch a hosted template · requires M4
+### M7 · Launch a hosted template · requires M6
 
-- Implement `createTemplate` for full JavaScript applications. Resolve named
+- Implement `createTemplate` and persist applications and ownership. Resolve named
   widget references and expose a launch URL that accepts a graph ID.
 - Have the KG skill distinguish inline widget display from opening a template
   in a separate tab. Load graph data through the service after launch.
@@ -81,59 +125,42 @@ for the subject request.
 **Exit** — Pass every [POC check](docs/poc.md) from a clean start. Retain the
 test inputs, tool calls and observed results. Identify any host limitations.
 
-The POC uses one test identity. It needs no production database, billing,
-public catalog, new free template or integration with existing demo apps.
+## Stage 4 — Make the service usable across accounts
 
-## Stage 3 — Make the service usable across accounts
+### M8 · Add accounts and authorize MCP clients · requires M7
 
-### M6 · Persist data, add social sign-in and authorize MCP clients · requires M5
-
-- Specify graph membership, external references, fragment boundaries and
-  clone provenance. Compare [storage candidates](docs/architecture.md) using
-  the POC queries, overlapping graphs, edits and fragment copies. Record
-  latency, search quality and operating cost before choosing the stores.
 - Add web sign-in and explicit account linking. Start with Google and GitHub
   as proposed providers. Map each linked identity to the same internal user.
 - Implement [MCP authorization](docs/authentication.md) for HTTP clients
   with OAuth 2.1, PKCE, protected resource metadata, consent, scoped tokens
   and a way to revoke connected clients from the web app.
-- Persist graphs, widgets, templates and ownership. Enforce resource
-  permissions in shared operations and limit MCP access to granted scopes.
+- Enforce resource permissions for each account and limit MCP access to
+  the scopes granted to each client.
 
 **Exit** — Sign in with either linked provider and reopen the same graph
 after a restore. Connect a read-only MCP client, confirm it can read but
 cannot edit, then revoke it and verify access ends while web access continues.
 A second account cannot discover private data through search, IDs or launch URLs.
 
-### M7 · Share and clone graph fragments · requires M6
+### M9 · Share, clone, collaborate and publish · requires M8
 
-Implement grants for selected nodes and edges. Distinguish a live reference
-from a copy with its own IDs. Expose both through MCP and the web app.
+- Grant access to selected nodes and edges through MCP and the web app.
+  Support live references and independent copies with new IDs and provenance.
+- Add private and shared widgets, source inspection, an unverified warning
+  and reporting. Remember widget choices for a node, fragment or graph.
+- Add editor permissions, revisions, conflict detection and publication of
+  selected snapshots. Apply sharing and publication boundaries to search.
 
-**Exit** — A recipient can inspect the shared fragment without discovering
-private neighbors. Editing a clone leaves the original intact. Revoking a
-grant blocks future reads through the reference. An authorized copy remains independent.
+**Exit** — A recipient can inspect a fragment without discovering private
+neighbors. Revoking a grant ends live access while an authorized clone
+remains independently editable. A saved widget choice grants its author
+no access to the data. Two editors can review changes across MCP and web.
+A stale write cannot overwrite a newer edit. Later changes leave published
+snapshots intact.
 
-### M8 · Share widgets and remember choices · requires M6
+## Stage 5 — Deliver the paid service
 
-Add private and shared visibility, an unverified warning, source inspection
-and reporting. Save user preferences for a node, fragment or graph.
-
-**Exit** — A second user can inspect, report or select a shared widget.
-Reopening the graph restores a compatible choice without granting the
-widget author access to the graph.
-
-## Stage 4 — Deliver paid collaboration
-
-### M9 · Collaborate and publish · requires M7
-
-Add graph revisions, editor permissions, conflict detection and publication
-of a selected snapshot. Verify that search respects publication boundaries.
-
-**Exit** — Two editors can review changes across MCP and web. A stale write
-cannot erase a newer edit. Later changes leave the published snapshot intact.
-
-### M10 · Pilot subscriptions · requires M8 and M9
+### M10 · Pilot subscriptions · requires M9
 
 Define paid capabilities from beta usage and measured costs. Add plan
 management in the web app and entitlement checks in both backend modules.
