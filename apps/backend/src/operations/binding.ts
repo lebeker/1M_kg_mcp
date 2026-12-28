@@ -1,5 +1,5 @@
 import type { Caller } from '../models/caller';
-import type { GraphNode } from '../models/graph';
+import type { GraphNode } from '../models/node';
 import type { DisplayRequest, Widget } from '../models/widget';
 import { GraphOperations, LookupError } from './graph';
 

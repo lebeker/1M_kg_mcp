@@ -1,0 +1,39 @@
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.1-pg17
+    environment:
+      POSTGRES_USER: kg
+      POSTGRES_PASSWORD: ${KG_PASSWORD:-local-kg}
+      POSTGRES_DB: kg
+    ports: ["127.0.0.1:${KG_PG_PORT:-45432}:5432"]
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "kg"]
+      interval: 2s
+      timeout: 3s
+      retries: 45
+  zero:
+    image: dgraph/dgraph:v25.0.0
+    command: dgraph zero --my=zero:5080 --replicas=1
+    volumes: [zero:/dgraph]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:6080/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 45
+  alpha:
+    image: dgraph/dgraph:v25.0.0
+    command: dgraph alpha --my=alpha:7080 --zero=zero:5080 --cache size-mb=256 --security whitelist=172.16.0.0/12,192.168.0.0/16,10.0.0.0/8
+    depends_on:
+      zero: { condition: service_healthy }
+    ports: ["127.0.0.1:${KG_DGRAPH_PORT:-48080}:8080"]
+    volumes: [alpha:/dgraph]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 45
+volumes:
+  postgres:
+  zero:
+  alpha:

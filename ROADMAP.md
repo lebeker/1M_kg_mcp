@@ -1,7 +1,7 @@
 # MCP implementation roadmap
 
-**Stage 1 complete.** [M1](README.md#run-m1) and [M2](docs/m2.md) passed.
-Next up is M3, database selection and persistent storage.
+**Stage 1 complete.** [M1](README.md#run-locally) and [M2](docs/m2.md) passed.
+See [M3 implementation and verification](docs/m3.md) for persistent storage.
 
 Each stage ends with a working result that the next stage can build on.
 

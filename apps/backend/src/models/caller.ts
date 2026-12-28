@@ -1,6 +1,4 @@
-export const CALLER = Symbol('Caller');
+import type { User } from './user';
 
-export interface Caller {
-  userId: string;
-  grants: readonly { graphId: string; permission: 'read' }[];
-}
+export const CALLER = Symbol('Caller');
+export type Caller = Readonly<User>;

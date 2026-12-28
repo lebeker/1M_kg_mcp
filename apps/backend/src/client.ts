@@ -16,7 +16,8 @@ export async function lookup(base: string, graphId: string, id: string) {
 }
 
 if (require.main === module) {
-  const [, , graph = 'biology', node = 'P1'] = process.argv;
+  const [, , graph, node] = process.argv;
+  if (!graph || !node) throw new Error('Usage: pnpm lookup <graphId> <nodeId>');
   lookup(`http://${HOST}:${PORT}`, graph, node)
     .then(result => console.log(JSON.stringify(result, null, 2)));
 }

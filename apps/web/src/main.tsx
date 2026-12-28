@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 
@@ -15,8 +15,8 @@ interface Lookup {
 }
 
 function App() {
-  const [graph, setGraph] = useState('biology');
-  const [id, setId] = useState('P1');
+  const [graph, setGraph] = useState('');
+  const [id, setId] = useState('');
   const [result, setResult] = useState<Lookup>();
   const [message, setMessage] = useState('');
 
@@ -24,7 +24,7 @@ function App() {
     setResult(undefined);
     setMessage('Looking up node…');
     try {
-      const response = await fetch('/api/graphs/' + graphId + '/nodes/' + encodeURIComponent(nodeId));
+      const response = await fetch('/api/graphs/' + encodeURIComponent(graphId) + '/nodes/' + encodeURIComponent(nodeId));
       if (response.status === 404) return setMessage('Node not found in this graph.');
       if (!response.ok) throw new Error();
       setResult(await response.json());
@@ -34,30 +34,22 @@ function App() {
     }
   }
 
-  useEffect(() => { void lookup('biology', 'P1'); }, []);
-
   return <main>
     <header>Knowledge graph <span>Local demo</span></header>
     <h1>Node lookup</h1>
     <form onSubmit={event => {
       event.preventDefault();
-      void lookup(graph, id.trim());
+      void lookup(graph.trim(), id.trim());
     }}>
       <label>Graph
-        <select value={graph} onChange={event => {
-          setGraph(event.target.value);
-          setId(event.target.value === 'biology' ? 'P1' : 'P3');
-        }}>
-          <option value="biology">Biology</option>
-          <option value="materials">Materials</option>
-        </select>
+        <input required value={graph} onChange={event => setGraph(event.target.value)} />
       </label>
       <label>Node ID
         <input required value={id} onChange={event => setId(event.target.value)} />
       </label>
-      <button disabled={!id.trim() || message === 'Looking up node…'}>Look up</button>
+      <button disabled={!graph.trim() || !id.trim() || message === 'Looking up node…'}>Look up</button>
     </form>
-    <small>Biology · P1, P2, T1 &nbsp; / &nbsp; Materials · P3</small>
+    <small>Enter IDs from a stored graph. New installations start empty.</small>
     <section aria-live="polite">
       {message}
       {result && <article>

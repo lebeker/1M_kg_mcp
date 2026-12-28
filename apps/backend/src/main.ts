@@ -3,20 +3,20 @@ import type { Request, Response, NextFunction } from 'express';
 import { Global, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { CALLER, Caller } from './models/caller';
-import { ALLOWED_ORIGINS, demoCaller, HOST, MCP_PATH, PORT } from './config';
+import { ALLOWED_ORIGINS, localCaller, HOST, MCP_PATH, PORT } from './config';
 import { McpModule } from './mcp/mcp.module';
 import { WebModule } from './web/web.module';
 
-export async function start(mcpOnly: boolean, port = PORT, caller: Caller | null = demoCaller) {
+export async function start(mcpOnly: boolean, port = PORT, caller: Caller | null = localCaller) {
   @Global()
   @Module({
     imports: mcpOnly ? [McpModule] : [McpModule, WebModule],
     providers: [{ provide: CALLER, useValue: caller }],
     exports: [CALLER],
   })
-  class LocalDemoModule {}
+  class LocalModule {}
 
-  const app = await NestFactory.create(LocalDemoModule, { logger: ['error'] });
+  const app = await NestFactory.create(LocalModule, { logger: ['error'] });
   app.enableCors({ origin: ALLOWED_ORIGINS });
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (!caller) return res.sendStatus(401);
@@ -32,7 +32,7 @@ export async function start(mcpOnly: boolean, port = PORT, caller: Caller | null
 
 if (require.main === module) {
   start(process.argv.includes('--mcp-only'), PORT,
-    process.argv.includes('--hosted') ? null : demoCaller).then(async app => {
+    process.argv.includes('--hosted') ? null : localCaller).then(async app => {
     console.log('Listening at', await app.getUrl());
   });
 }

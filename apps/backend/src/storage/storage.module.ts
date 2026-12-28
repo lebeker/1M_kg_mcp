@@ -1,9 +1,10 @@
+import { Postgres } from './postgres/client';
 import { Module } from '@nestjs/common';
-import { MemoryStorage } from './memory.storage';
+import { PersistentStorage } from './persistent.storage';
 import { Storage } from './storage';
 
 @Module({
-  providers: [{ provide: Storage, useClass: MemoryStorage }],
+  providers: [Postgres, { provide: Storage, useClass: PersistentStorage }],
   exports: [Storage],
 })
 export class StorageModule {}

@@ -1,7 +1,7 @@
 ---
 type: Design decision
 title: Platform architecture
-description: Application boundaries, graph operations and storage candidates.
+description: Application boundaries, graph operations and persistent storage.
 timestamp: 2026-12-24T11:09:17Z
 ---
 
@@ -21,17 +21,12 @@ fragment and cloning a fragment into an independently editable graph.
 Web and MCP call shared operations for permissions and input binding.
 Models define the data and input schemas. MCP owns tool registration and
 the HTML wrapper. One NestJS storage provider implements the asynchronous
-`Storage` contract for both graph nodes and private widgets. M1 and M2 use
-`MemoryStorage`. M3 will select and implement persistent storage behind that contract.
+`Storage` contract for both graph nodes and private widgets.
 
-## Open storage choices
+## Persistent storage
 
-- PostgreSQL is a candidate for accounts, subscriptions, preferences and
-  component records. Provider-specific login profiles fit JSONB. See
-  [authentication and authorization](./authentication.md) for account linking.
-- Dgraph is the preferred candidate for knowledge graphs. The representation
-  of overlapping graphs, references, clone provenance and grants is open.
-- Evaluate vector search against the discovery workload before adding a
-  separate store such as LanceDB.
-
-The design assumes neither an organization hierarchy nor database row policies.
+PostgreSQL owns users, graph lifecycle, memberships and private widgets.
+Dgraph owns the contents of every graph. The backend checks the user's
+role in PostgreSQL before querying the corresponding Dgraph root.
+pgvector is installed for M5. See [M3](m3.md) for the schema, recovery
+protocol, measurements and proposed reference model.
