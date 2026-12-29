@@ -4,7 +4,7 @@ import type { Graph } from '../../models/graph';
 import type { Edge } from '../../models/edge';
 import type { NodeRecord } from '../../models/node';
 import { query, request } from './client';
-import { predicate, uuidLiteral } from './predicates';
+import { ensureRelations, predicate, uuidLiteral } from './predicates';
 import { revision, scoped, user } from './access';
 import { decode, encode, edgeProperties, facets, facetText, readText, graphFields, nodeFields, selection } from './properties';
 
@@ -51,6 +51,7 @@ export function buildRecords(rootUid: string, nodes: NodeRecord[], edges: Edge[]
 export async function insertGraph(userId: string, graph: Graph) {
   const { graphId, nodes, edges, title, description, properties } = graph;
   const types = [...new Set(edges.map(e => e.type))];
+  await ensureRelations(types);
   const hash = creationHash(userId, graph);
   const root = {
     ...revision('_:root'), 'dgraph.type': 'Graph', 'kg.graphId': graphId, 'kg.title': title,
@@ -74,9 +75,9 @@ type Row = Omit<NodeRecord, 'properties'> & Record<string, unknown>;
 type Root = Pick<Graph, 'title'|'description'> & Record<string, unknown>;
 export type Target = {nodeId: string} & Record<string, string>;
 
-export function decodeEdge(fromNodeId: string, type: string, target: Target): Edge {
-  const key = predicate(type);
-  return { fromNodeId, toNodeId: target.nodeId, type,
+export function decodeEdge(nodeId: string, type: string, target: Target, reverse = false): Edge {
+  const key = (reverse ? '~' : '') + predicate(type);
+  return { fromNodeId: reverse ? target.nodeId : nodeId, toNodeId: reverse ? nodeId : target.nodeId, type,
     edgeId: target[key + '|edgeId'], label: readText(target[key + '|label']),
     direction: target[key + '|direction'] as Edge['direction'], properties: edgeProperties(key, target) };
 }
@@ -169,7 +170,7 @@ export async function listGraphs(userId: string) {
 }
 
 // Breadth first, following both stored endpoints. Keep every hop on one snapshot.
-// Incoming links need a member filter because dynamic predicates lack reverse indexes.
+// Apply the global limits between hops to avoid expanding discarded branches.
 export function neighborhood(userId: string, graphId: string, id: string, depth: number, limit: number) {
   return scoped(userId, graphId, 'read', async ({ types = [] }, read) => {
     const ids = new Set([uuid.parse(id)]);
@@ -177,31 +178,24 @@ export function neighborhood(userId: string, graphId: string, id: string, depth:
     let frontier = [id];
     let truncated = false;
     const edgeLimit = limit * 4;
-    for (let hop = 0; hop < depth && frontier.length && types.length; hop++) {
-      const blocks = types.map(type => {
-        const key = predicate(type);
-        return `
-          out_${key}(func: uid(f)) {
-            nodeId: kg.nodeId
-            ${key}(first: ${limit + 1}) @filter(uid(m)) @facets { nodeId: kg.nodeId }
-          }
-          in_${key}(func: uid(m), first: ${limit + 1}) @filter(uid_in(${key}, uid(f))) {
-            nodeId: kg.nodeId
-            ${key}(first: ${limit + 1}) @filter(uid(f)) @facets { nodeId: kg.nodeId }
-          }`;
-      });
-      const result = await read<Record<string, Row[]>>(`
-        var(func: uid(g)) { m as ~kg.memberOf }
-        f as var(func: eq(kg.nodeId, ${JSON.stringify(frontier)})) @filter(uid(m))
-        ${blocks.join('\n')}`);
+    const links = types.flatMap(type => [false, true].map(reverse => ({
+      type, reverse, key: (reverse ? '~' : '') + predicate(type),
+    })));
+    const fields = links.map(({ key }) =>
+      `${key}(first: ${limit + 1}) @filter(uid_in(kg.memberOf, uid(g))) @facets { nodeId: kg.nodeId }`);
+    for (let hop = 0; hop < depth && frontier.length && links.length; hop++) {
+      const { rows } = await read<{ rows: Row[] }>(`
+        rows(func: eq(kg.nodeId, ${JSON.stringify(frontier)})) @filter(uid_in(kg.memberOf, uid(g))) {
+          nodeId: kg.nodeId
+          ${fields.join('\n')}
+        }`);
       frontier = [];
-      for (const type of types) {
-        const key = predicate(type);
-        for (const row of [...result['out_' + key], ...result['in_' + key]]) {
+      for (const row of rows) {
+        for (const { type, reverse, key } of links) {
           for (const target of (row[key] as Target[] ?? [])) {
-            const edge = decodeEdge(row.nodeId, type, target);
+            const edge = decodeEdge(row.nodeId, type, target, reverse);
             if (edges.has(edge.edgeId)) continue;
-            const next = ids.has(edge.fromNodeId) ? edge.toNodeId : edge.fromNodeId;
+            const next = target.nodeId;
             if (edges.size >= edgeLimit || (!ids.has(next) && ids.size >= limit)) {
               truncated = true;
               continue;

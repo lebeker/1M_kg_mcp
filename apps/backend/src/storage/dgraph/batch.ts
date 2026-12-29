@@ -1,7 +1,7 @@
 import { checkRecords, Records, records } from '../../models/records';
 import { revision, scoped } from './access';
 import { buildRecords, Target } from './graph';
-import { predicate } from './predicates';
+import { ensureRelations, predicate } from './predicates';
 
 type Row = { uid: string; nodeId: string } & Record<string, Target[]>;
 
@@ -25,9 +25,11 @@ export async function append(userId: string, graphId: string, input: Records) {
       }));
     }));
     checkRecords(data, existing.keys(), edges);
+    const newTypes = [...new Set(data.edges.map(e => e.type))];
+    await ensureRelations(newTypes, types);
     const additions = buildRecords(uid, data.nodes, data.edges, existing);
     await commit({ set: [
-      { ...revision(uid), 'kg.edgeTypes': [...new Set(data.edges.map(e => e.type))] },
+      { ...revision(uid), 'kg.edgeTypes': newTypes },
       ...additions.values(),
     ] });
   });
