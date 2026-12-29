@@ -31,6 +31,7 @@ kg.key: string @index(hash) .
 kg.text: string .
 kg.number: float .
 kg.flag: bool .
+kg.date: datetime @index(day) .
 kg.json: string .
 
 type User {
@@ -75,5 +76,6 @@ type Property {
   kg.text
   kg.number
   kg.flag
+  kg.date
   kg.json
 }

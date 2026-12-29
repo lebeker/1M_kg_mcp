@@ -74,22 +74,23 @@ export type Read = <R>(body: string) => Promise<R>;
 export type Change = { set?: object[]; delete?: object[] };
 export type Ref = { uid: string };
 export type Entity = Ref & { extra?: Ref[] };
-export type Root = Entity & { types?: string[] };
+export type Root = Entity & { types?: string[]; revision: string };
 
 // Resolve membership and every subsequent read at the same Dgraph timestamp.
 export function scoped<T>(userId: string, graphId: string, permission: 'read' | 'edit' | 'manage',
-  work: (root: Root, read: Read, commit: (change: Change) => Promise<void>) => Promise<T>) {
+  work: (root: Root, read: Read, commit: (change: Change) => Promise<void>) => Promise<T>,
+  deadline?: AbortSignal) {
   const access = scope('$user', '$graph', permission);
   const variables = { $user: uuid.parse(userId), $graph: uuid.parse(graphId) };
   return transaction(async tx => {
     const read: Read = body => tx.read(
       `query scoped($user: string, $graph: string) { ${access} ${body} }`, variables);
     const { roots } = await read<{roots: Root[]}>(
-      'roots(func: uid(g)) { uid types: kg.edgeTypes }');
+      'roots(func: uid(g)) { uid types: kg.edgeTypes revision: kg.revision }');
     if (!roots.length) {
       if (permission === 'read') return;
       throw new Error('Access denied');
     }
     return work(roots[0], read, tx.commit);
-  });
+  }, deadline);
 }

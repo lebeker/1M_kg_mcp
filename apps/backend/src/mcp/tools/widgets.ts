@@ -1,8 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { z } from 'zod';
 import type { User } from '../../models/user';
-import { REACT_VERSION } from '../../config';
-import { definition, display } from '../../models/widget';
+import { display } from '../../models/widget';
 import type { WidgetOperations } from '../../operations/widgets';
 import { uri, mimeType, html, csp } from '../apps/wrapper';
 
@@ -10,22 +8,6 @@ export function registerWidgetTools(server: McpServer, caller: User, widgets: Wi
   server.registerResource('widget', uri, { mimeType, _meta: { ui: { csp } } }, async () => ({
     contents: [{ uri, mimeType, text: html, _meta: { ui: { csp } } }],
   }));
-  server.registerTool('createWidget', {
-    annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
-    description: `Register a private React ${REACT_VERSION} ES module with a default component export.`,
-    inputSchema: definition,
-  }, async data => {
-    const result = await widgets.create(caller, data);
-    return { content: [{ type: 'text', text: result.widgetId }], structuredContent: result };
-  });
-  server.registerTool('getWidget', {
-    annotations: { readOnlyHint: true, openWorldHint: false },
-    description: 'Inspect a private widget by ID.',
-    inputSchema: { widgetId: z.string() },
-  }, async ({ widgetId }) => {
-    const widget = await widgets.get(caller, widgetId);
-    return { content: [{ type: 'text', text: JSON.stringify(widget) }], structuredContent: widget };
-  });
   server.registerTool('displayWidget', {
     annotations: { readOnlyHint: true, openWorldHint: false },
     description: 'Display a widget using named node IDs or arrays of IDs in one graph.',

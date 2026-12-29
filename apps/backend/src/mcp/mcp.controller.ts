@@ -4,7 +4,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import type { Request, Response } from 'express';
 import { MCP_PATH, MCP_SERVER } from '../config';
 import { User } from '../models/user';
-import { GraphOperations } from '../operations/graph';
+import { OperationRegistry } from '../operations/registry';
 import { WidgetOperations } from '../operations/widgets';
 import { registerTools } from './tools/index';
 
@@ -12,7 +12,7 @@ import { registerTools } from './tools/index';
 export class McpController {
   constructor(
     private readonly widgets: WidgetOperations,
-    private readonly graph: GraphOperations,
+    private readonly registry: OperationRegistry,
     private readonly caller: User,
   ) {}
 
@@ -20,7 +20,7 @@ export class McpController {
   async handle(@Req() req: Request, @Res() res: Response) {
     // Stateless transport. Never share a connection between requests.
     const server = new McpServer(MCP_SERVER);
-    registerTools(server, this.caller, this.graph, this.widgets);
+    registerTools(server, this.caller, this.registry, this.widgets);
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

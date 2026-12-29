@@ -3,7 +3,7 @@ import { graphDetails, GraphDetails } from '../../models/graph';
 import { node, NodeRecord } from '../../models/node';
 import { Change, Entity, Read, Ref, revision, Root, scoped } from './access';
 import { decodeEdge, edgeTarget, nodeFieldsFor, Target } from './graph';
-import { predicate, uuidLiteral } from './predicates';
+import { ensureRelations, predicate, uuidLiteral } from './predicates';
 import { encode, graphFields, nodeFields } from './properties';
 
 async function write(userId: string, graphId: string, permission: 'edit' | 'manage',
@@ -79,22 +79,18 @@ export async function saveNode(userId: string, graphId: string, input: NodeRecor
 export function deleteNode(userId: string, graphId: string, nodeId: string) {
   return write(userId, graphId, 'edit', async (root, read) => {
     const types = root.types ?? [];
-    const incoming = types.map(type => {
-      const key = predicate(type);
-      return `${key}(func: uid(m)) @filter(uid_in(${key}, uid(n))) { uid }`;
-    });
-    const data = await read<Record<string, Entity[]>>(`
-      var(func: uid(g)) { m as ~kg.memberOf }
-      found(func: eq(kg.nodeId, ${uuidLiteral(nodeId)})) @filter(uid(m)) {
-        n as uid extra: kg.extra { uid }
-      }
-      ${incoming.join('\n')}`);
-    const target = data.found[0];
+    const incoming = types.map(type =>
+      `~${predicate(type)} @filter(uid_in(kg.memberOf, uid(g))) { uid }`);
+    const { found: [target] } = await read<{ found: (Entity & Record<string, Ref[]>)[] }>(`
+      found(func: eq(kg.nodeId, ${uuidLiteral(nodeId)})) @filter(uid_in(kg.memberOf, uid(g))) {
+        uid extra: kg.extra { uid }
+        ${incoming.join('\n')}
+      }`);
     if (!target) throw new Error('Node not found');
     const removed = removeNode(target, types);
     for (const type of types) {
       const key = predicate(type);
-      for (const source of data[key]) {
+      for (const source of target['~' + key] ?? []) {
         if (source.uid !== target.uid) removed.push({ uid: source.uid, [key]: [{ uid: target.uid }] });
       }
     }
@@ -147,6 +143,7 @@ export async function saveEdge(userId: string, graphId: string, input: Edge, mod
     const same = existing && existing.edge.fromNodeId === data.fromNodeId
       && existing.edge.toNodeId === data.toNodeId && existing.edge.type === data.type;
     if (source.occupied?.length && !same) throw new Error('Duplicate source, type and target');
+    await ensureRelations([data.type], root.types);
     return {
       set: [{ uid: source.uid, [key]: [edgeTarget(data, target.uid)] },
         { uid: root.uid, 'kg.edgeTypes': [data.type] }],
