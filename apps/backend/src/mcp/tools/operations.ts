@@ -13,8 +13,7 @@ export function registerOperations(server: McpServer, caller: User, registry: Op
     }, async input => {
       try {
         const result = await operation.execute(caller, input);
-        const text = name === 'createWidget' ? String(result.widgetId) : JSON.stringify(result);
-        return { content: [{ type: 'text', text }], structuredContent: result };
+        return { content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
       } catch (error) {
         const result = failure(error);
         return { isError: true, content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };

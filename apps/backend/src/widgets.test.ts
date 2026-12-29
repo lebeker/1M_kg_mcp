@@ -40,6 +40,7 @@ test('one cached resource serves independent widget calls with validated binding
   const call = async (name: string, args: Record<string, unknown>) =>
     CallToolResultSchema.parse(await client.callTool({ name, arguments: args }));
   const created = await call('createWidget', fixture);
+  assert.deepEqual(created.content, [{ type: 'text', text: JSON.stringify(created.structuredContent) }]);
   const widgetId = created.structuredContent?.widgetId;
   assert.equal(typeof widgetId, 'string');
   assert.deepEqual((await call('getWidget', { widgetId })).structuredContent, { ...fixture, widgetId });
