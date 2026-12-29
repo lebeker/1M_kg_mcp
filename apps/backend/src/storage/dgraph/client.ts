@@ -61,9 +61,9 @@ type Predicate = { predicate: string; index?: boolean; reverse?: boolean; upsert
 
 export async function checkSchema() {
   const { schema = [] } = await query<{schema?: Predicate[]}>(
-    'schema(pred: [kg.userId, kg.graphId, kg.nodeId, kg.memberOf, kg.access, kg.revision]) { index reverse upsert }');
+    'schema(pred: [kg.userId, kg.graphId, kg.nodeId, kg.memberOf, kg.access, kg.revision, kg.date]) { index reverse upsert }');
   const predicates = new Map(schema.map(field => [field.predicate, field]));
-  if (!predicates.has('kg.revision') || !['kg.userId', 'kg.graphId'].every(key => predicates.get(key)?.index && predicates.get(key)?.upsert)
+  if (!predicates.get('kg.date')?.index || !predicates.has('kg.revision') || !['kg.userId', 'kg.graphId'].every(key => predicates.get(key)?.index && predicates.get(key)?.upsert)
     || !predicates.get('kg.nodeId')?.index || !predicates.get('kg.memberOf')?.reverse
     || !predicates.get('kg.access')?.reverse)
     throw new Error('Missing Dgraph schema. Run pnpm db:migrate');

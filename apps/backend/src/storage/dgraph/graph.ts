@@ -5,7 +5,7 @@ import type { Graph } from '../../models/graph';
 import type { Edge } from '../../models/edge';
 import type { NodeRecord } from '../../models/node';
 import { query, request } from './client';
-import { edgeFacet, predicate, localLiteral, uuidLiteral } from './predicates';
+import { predicate, localLiteral, uuidLiteral } from './predicates';
 import { revision, scoped, user } from './access';
 import { decode, encode, edgeProperties, facets, facetText, readText, graphFields, nodeFields, selection } from './properties';
 
@@ -27,7 +27,7 @@ export function nodeFieldsFor(n: NodeRecord) {
 
 export function edgeTarget(e: Edge, uid: string) {
   const key = predicate(e.type);
-  return { uid, [key + '|edgeId']: edgeFacet(e.edgeId), [key + '|label']: facetText(e.label),
+  return { uid, [key + '|edgeId']: facetText(e.edgeId), [key + '|label']: facetText(e.label),
     [key + '|direction']: e.direction, ...facets(key, e.properties) };
 }
 

@@ -1,3 +1,4 @@
+import { properties, property } from './properties';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { edge } from './edge';
@@ -6,7 +7,7 @@ import { localId } from './local-id';
 import { node } from './node';
 
 // Native property bags can contain names that are structural in flat kg/1.
-const extras = z.record(z.string(), z.json()).optional();
+const extras = properties.optional();
 function flatten(properties: Graph['properties'], fields: string[]) {
   const entries = Object.entries(properties);
   const reserved = new Set([...fields, '$kgProperties']);
@@ -19,14 +20,14 @@ function flatten(properties: Graph['properties'], fields: string[]) {
 export const document = z.strictObject({
   meta: z.object({
     $kgProperties: extras, schema: z.literal('kg/1'), title: z.string().min(1), description: z.string().optional(),
-  }).catchall(z.json()),
+  }).catchall(property),
   nodes: z.array(z.object({
     $kgProperties: extras, id: localId, kind: node.shape.kind, label: node.shape.label, desc: z.string().optional(),
-  }).catchall(z.json())),
+  }).catchall(property)),
   edges: z.array(z.object({
     $kgProperties: extras, id: localId.optional(), from: localId, to: localId,
     type: edge.shape.type.optional(), label: z.string().optional(), dir: edge.shape.direction.optional(),
-  }).catchall(z.json())),
+  }).catchall(property)),
 });
 
 export function fromDocument(graphId: string, input: z.infer<typeof document>): Graph {

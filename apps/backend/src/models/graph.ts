@@ -1,3 +1,4 @@
+import { properties } from './properties';
 import { z } from 'zod';
 import { records, checkRecords } from './records';
 
@@ -5,7 +6,7 @@ export const graphDetails = z.strictObject({
   graphId: z.uuid().lowercase(),
   title: z.string().min(1),
   description: z.string(),
-  properties: z.record(z.string(), z.json()),
+  properties,
 });
 export type GraphDetails = z.infer<typeof graphDetails>;
 

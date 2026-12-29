@@ -36,10 +36,10 @@ test('populate an empty store via MCP, edit via HTTP, traverse and exchange kg/1
   const { graphId } = await call('createGraph', { title: 'Test' });
   const path = '/' + graphId;
   const nodes = ['lab', 'gene', 'paper'].map(nodeId => ({
-    nodeId, label: nodeId, kind: 'item', properties: { id: 'legacy', tags: [1, null], active: false },
+    nodeId, label: nodeId, kind: 'item', properties: { id: 'legacy', published: { $date: '2024-02-29' }, tags: [1, null], active: false },
   }));
   const edge = { edgeId: 'ref', fromNodeId: 'lab', toNodeId: 'gene', type: 'studies',
-    label: 'Studies', direction: 'in', properties: { dir: 'custom', time: '2024', data: { x: 2 } } };
+    label: 'Studies', direction: 'in', properties: { dir: 'custom', reviewed: { $date: '2024-02-29' }, time: '2024', data: { x: 2 } } };
   await call('addBatch', { graphId, nodes: nodes.slice(0, 2), edges: [edge] });
   const next = { ...edge, edgeId: '2024', fromNodeId: 'gene', toNodeId: 'paper', direction: 'both' };
   const batch = { nodes: nodes.slice(2), edges: [next, { ...edge, edgeId: 'bad', toNodeId: 'missing' }] };
@@ -58,6 +58,9 @@ test('populate an empty store via MCP, edit via HTTP, traverse and exchange kg/1
   assert.equal((await call('getNeighborhood', { graphId, id: 'gene', limit: 1 })).truncated, true);
   await http(path + '/nodes/gene/neighborhood?depth=4', 'GET', undefined, 400);
   const doc = await call('exportGraph', { graphId });
+  const invalidDate = { ...doc, meta: { schema: 'kg/1', title: 'Bad date', when: { $date: '2023-02-29' } } };
+  const error = await http('/import', 'POST', invalidDate, 400);
+  assert.match(JSON.stringify(error), /meta.when/);
   const copy = await http('/import', 'POST', doc, 201);
   const sorted = (d: Record<string, unknown>) => {
     for (const key of ['nodes', 'edges']) (d[key] as { id: string }[]).sort((a,b) => a.id.localeCompare(b.id));

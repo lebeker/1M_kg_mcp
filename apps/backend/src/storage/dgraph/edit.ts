@@ -3,8 +3,8 @@ import { graphDetails, GraphDetails } from '../../models/graph';
 import { node, NodeRecord } from '../../models/node';
 import { Change, Entity, Read, Ref, revision, Root, scoped } from './access';
 import { decodeEdge, edgeTarget, nodeFieldsFor, Target } from './graph';
-import { edgeFacet, predicate, localLiteral } from './predicates';
-import { encode, graphFields, nodeFields } from './properties';
+import { predicate, localLiteral } from './predicates';
+import { encode, facetText, graphFields, nodeFields } from './properties';
 
 async function write(userId: string, graphId: string, permission: 'edit' | 'manage',
   plan: (root: Root, read: Read) => Promise<Change>) {
@@ -103,7 +103,7 @@ export function deleteNode(userId: string, graphId: string, nodeId: string) {
 }
 
 async function locateEdge(read: Read, types: string[], edgeId: string) {
-  const id = JSON.stringify(edgeFacet(edgeId));
+  const id = JSON.stringify(facetText(edge.shape.edgeId.parse(edgeId)));
   if (!types.length) return;
   const blocks = types.map(type => {
     const key = predicate(type);

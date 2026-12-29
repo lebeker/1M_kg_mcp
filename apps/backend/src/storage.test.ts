@@ -9,6 +9,8 @@ import { localCaller } from './config';
 import { lookup } from './client';
 import { Users } from './storage/postgres/users';
 import { Widgets } from './storage/postgres/widgets';
+import { Edges } from './storage/dgraph/edges';
+import { predicate } from './storage/dgraph/predicates';
 import { Graphs } from './storage/dgraph/graphs';
 import { Memberships } from './storage/dgraph/memberships';
 import { Nodes } from './storage/dgraph/nodes';
@@ -179,6 +181,55 @@ test('facet text, nested properties and distinct edge types survive graph reads 
     ({ ...e, properties: Object.fromEntries(Object.entries(props).reverse()) })) });
   assert.deepEqual(ordered((await app.get(Graphs).find(owner, data.graphId))!), ordered(data));
   assert.deepEqual((await app.get(Nodes).findMany(owner, data.graphId, [T1])).get(T1)?.links, [P1]);
+});
+
+test('edge IDs use the same text encoding for writes and facet lookups', async t => {
+  const app = await start(true, 0);
+  t.after(() => app.close());
+  const graphId = randomUUID();
+  const ids = ['20241234-abcd-4abc-8abc-123456789abc', '2024', '2024-01', '2024-01-02', '~2024'];
+  const edges = ids.map((edgeId, i) => ({
+    ...graph.edges[0], edgeId, type: 'facet-test-' + i, label: edgeId, properties: { code: edgeId },
+  }));
+  await app.get(Graphs).create(owner, { ...graph, graphId, edges });
+  for (const edge of edges) {
+    assert.deepEqual(await app.get(Edges).find(owner, graphId, edge.edgeId), edge);
+  }
+
+  // Existing M3 UUIDs must still match a literal facet filter.
+  const key = predicate(edges[0].type);
+  const { rows } = await query<{ rows: Record<string, Record<string, string>[]>[] }>(`
+    { rows(func: has(${key})) { ${key} @facets(edgeId) { uid } } }`);
+  assert.equal(rows[0][key][0][key + '|edgeId'], ids[0]);
+});
+
+test('tagged dates support Dgraph range filters while identical strings stay text', async t => {
+  const app = await start(true, 0);
+  t.after(() => app.close());
+  const graphId = randomUUID();
+  const day = '2024-02-29';
+  const properties = { published: { $date: day }, code: day };
+  const data = { ...graph, graphId, properties,
+    nodes: graph.nodes.map(n => ({ ...n, properties })),
+    edges: [{ ...graph.edges[0], type: 'dated', properties }] };
+  await app.get(Graphs).create(owner, data);
+  assert.deepEqual(ordered((await app.get(Graphs).find(owner, graphId))!), ordered(data));
+
+  const key = predicate('dated');
+  const result = await query(`{
+    dates(func: ge(kg.date, "2024-02-29")) @filter(eq(kg.key, "published")) { kg.key }
+    later(func: gt(kg.date, "2024-02-29")) @filter(eq(kg.key, "published")) { kg.key }
+    links(func: has(${key})) @cascade {
+      ${key} @facets(ge(date_published, "2024-02-29")) { nodeId: kg.nodeId }
+    }
+    future(func: has(${key})) @cascade {
+      ${key} @facets(gt(date_published, "2024-02-29")) { nodeId: kg.nodeId }
+    }
+  }`);
+  assert.deepEqual(result, {
+    dates: Array(data.nodes.length + 1).fill({ 'kg.key': 'published' }), later: [],
+    links: [{ [key]: [{ nodeId: data.edges[0].toNodeId }] }], future: [],
+  });
 });
 
 test('concurrent creates preserve a single user root and one owner per graph', async t => {
