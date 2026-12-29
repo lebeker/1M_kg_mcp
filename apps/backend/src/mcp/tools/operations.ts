@@ -1,18 +1,18 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { z } from 'zod';
 import type { User } from '../../models/user';
-import type { Actions } from '../../operations/actions';
+import type { OperationRegistry } from '../../operations/registry';
 import { failure } from '../../operations/errors';
 
-export function registerActions(server: McpServer, caller: User, actions: Actions) {
-  for (const [name, action] of Object.entries(actions.for(caller))) {
+export function registerOperations(server: McpServer, caller: User, registry: OperationRegistry) {
+  for (const [name, operation] of Object.entries(registry.entries)) {
     server.registerTool(name, {
-      annotations: { readOnlyHint: action.readOnly, openWorldHint: false },
-      description: action.description,
-      inputSchema: action.schema as z.ZodObject,
+      annotations: { readOnlyHint: operation.readOnly, openWorldHint: false },
+      description: operation.description,
+      inputSchema: operation.schema as z.ZodObject,
     }, async input => {
       try {
-        const result = await action.execute(input);
+        const result = await operation.execute(caller, input);
         const text = name === 'createWidget' ? String(result.widgetId) : JSON.stringify(result);
         return { content: [{ type: 'text', text }], structuredContent: result };
       } catch (error) {

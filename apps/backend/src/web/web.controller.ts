@@ -1,18 +1,18 @@
 import { Body, Controller, Delete, Get, HttpException, Param, Post, Put, Query } from '@nestjs/common';
 import { User } from '../models/user';
-import { Actions } from '../operations/actions';
+import { OperationRegistry } from '../operations/registry';
 import { failure } from '../operations/errors';
 
-type Catalog = ReturnType<Actions['for']>;
+type Catalog = OperationRegistry['entries'];
 type BodyData = Record<string, unknown>;
 
 @Controller('api')
 export class WebController {
-  constructor(private readonly actions: Actions, private readonly caller: User) {}
+  constructor(private readonly registry: OperationRegistry, private readonly caller: User) {}
 
   private async run(name: keyof Catalog, input: unknown) {
     try {
-      return await this.actions.for(this.caller)[name].execute(input);
+      return await this.registry.entries[name].execute(this.caller, input);
     } catch (error) {
       const result = failure(error);
       throw new HttpException(result, result.status);

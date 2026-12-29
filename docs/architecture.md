@@ -21,10 +21,15 @@ fragment and cloning a fragment into an independently editable graph.
 
 Web and MCP call shared operations for permissions and input binding.
 Models define the data and input schemas. MCP owns tool registration and
-the HTML wrapper. Each operation receives only the repositories it needs.
-Graph lookup uses Nodes. Widget operations use Widgets and shared graph lookup.
-StorageModule also exports Users, Graphs, Memberships and Edges. The local
-server injects one configured User into both transports. Hosted requests
+the HTML wrapper. The [registry](../apps/backend/src/operations/registry.ts)
+combines the operation sets from GraphOperations, NodeOperations,
+EdgeOperations and WidgetOperations. Each set owns its schemas and handlers.
+The transports pass the caller at execution time. Add a new operation to
+its model's set and expose its HTTP route. MCP registers the set automatically.
+GraphOperations handles graph-wide batches, traversal and exchange.
+WidgetOperations also uses NodeOperations to resolve bindings.
+
+The local server injects one configured User into both transports. Hosted requests
 remain blocked until per-request authentication is implemented.
 
 ## Persistent storage

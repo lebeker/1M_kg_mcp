@@ -14,3 +14,10 @@ export function failure(error: unknown) {
   }
   return { status: 500, message: 'Operation failed' };
 }
+
+export class LookupError extends Error {}
+
+export function required<T>(value: T | undefined, entity: string) {
+  if (!value) throw new LookupError(entity + ' not found');
+  return value;
+}
