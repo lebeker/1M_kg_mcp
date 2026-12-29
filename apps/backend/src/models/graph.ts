@@ -2,11 +2,15 @@ import { z } from 'zod';
 import { node, properties } from './node';
 import { edge } from './edge';
 
-const graph = z.strictObject({
+export const graphDetails = z.strictObject({
   graphId: z.uuid().lowercase(),
   title: z.string().min(1),
   description: z.string(),
   properties,
+});
+export type GraphDetails = z.infer<typeof graphDetails>;
+
+const graph = graphDetails.extend({
   nodes: z.array(node),
   edges: z.array(edge),
 });

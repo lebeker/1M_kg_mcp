@@ -4,6 +4,7 @@ kg.graphId: string @index(hash) @upsert .
 kg.title: string .
 kg.description: string .
 kg.creationHash: string .
+kg.revision: string .
 kg.edgeTypes: [string] .
 kg.schema: string .
 kg.app: string .
@@ -42,6 +43,7 @@ type Graph {
   kg.title
   kg.description
   kg.creationHash
+  kg.revision
   kg.edgeTypes
   kg.schema
   kg.app

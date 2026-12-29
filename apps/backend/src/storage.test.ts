@@ -124,21 +124,22 @@ test('roles, graph boundaries, retries, invalid edges and native facet collision
   await assert.rejects(store.createGraph(viewer, graph), /in use/);
   await assert.rejects(store.createGraph(owner, { ...graph, title: 'changed' }), /in use/);
   assert.equal((await store.findNode(viewer, biology, T1))?.nodeId, T1);
+  const topic = graph.nodes.find(n => n.nodeId === T1)!;
   const stranger = randomUUID();
   await assert.rejects(store.grant(owner, { graphId: biology, userId: stranger, role: 'viewer' }), /Unknown user/);
   await assert.rejects(store.createGraph(stranger, { ...graph, graphId: randomUUID() }), /Unknown user/);
   assert.equal((await app.get(Postgres).query('SELECT 1 FROM users WHERE user_id=$1', [stranger])).rowCount, 0);
   assert.equal(await store.findGraph(stranger, biology), undefined);
-  await assert.rejects(store.renameNode(stranger, biology, T1, 'bad'), /denied/);
+  await assert.rejects(store.updateNode(stranger, biology, { ...topic, label: 'bad' }), /denied/);
   await assert.rejects(store.grant(owner, { graphId: biology, userId: viewer, role: 'owner' }), /denied/);
-  await assert.rejects(store.renameNode(viewer, biology, T1, 'bad'), /denied/);
+  await assert.rejects(store.updateNode(viewer, biology, { ...topic, label: 'bad' }), /denied/);
   await assert.rejects(store.grant(editor, { graphId: biology, userId: viewer, role: 'editor' }), /denied/);
   await assert.rejects(store.grant(owner, { graphId: biology, userId: owner, role: 'viewer' }), /demote/);
-  await store.renameNode(editor, biology, T1, 'changed');
+  await store.updateNode(editor, biology, { ...topic, label: 'changed' });
   assert.equal((await store.findNode(viewer, biology, T1))?.label, 'changed');
   await store.grant(owner, { userId: editor, graphId: biology, role: 'viewer' });
   assert.equal(await store.role(editor, biology), 'viewer');
-  await assert.rejects(store.renameNode(editor, biology, T1, 'bad'), /denied/);
+  await assert.rejects(store.updateNode(editor, biology, { ...topic, label: 'bad' }), /denied/);
   assert.equal((await store.findNode(owner, biology, T1))?.label, 'changed');
   const other = { ...graph, graphId: randomUUID(), nodes: [], edges: [] };
   const offline = t.mock.method(globalThis, 'fetch', async () => { throw Error('offline'); });
@@ -148,7 +149,7 @@ test('roles, graph boundaries, retries, invalid edges and native facet collision
   await store.createGraph(owner, other);
   assert.deepEqual(await store.findGraph(owner, other.graphId), other);
   assert.equal(await store.findNode(owner, other.graphId, T1), undefined);
-  await assert.rejects(store.renameNode(owner, other.graphId, T1, 'bad'), /not found/);
+  await assert.rejects(store.updateNode(owner, other.graphId, { ...topic, label: 'bad' }), /not found/);
   const edge = graph.edges[0];
   const repeated = { ...graph, graphId: randomUUID(), nodes: graph.nodes.map(n => ({...n, label: 'separate'})) };
   await store.createGraph(owner, repeated);
@@ -177,7 +178,7 @@ test('facet text, nested properties and distinct edge types survive graph reads 
   await store.createGraph(owner, { ...data, edges: data.edges.map(e =>
     ({ ...e, properties: Object.fromEntries(Object.entries(props).reverse()) })) });
   assert.deepEqual(ordered((await store.findGraph(owner, data.graphId))!), ordered(data));
-  assert.deepEqual((await store.findNode(owner, data.graphId, T1))?.links, [P1]);
+  assert.deepEqual((await store.findNodes(owner, data.graphId, [T1])).get(T1)?.links, [P1]);
 });
 
 test('concurrent creates preserve a single user root and one owner per graph', async t => {

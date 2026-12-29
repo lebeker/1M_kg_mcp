@@ -1,6 +1,7 @@
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { GraphMember, Role } from '../../models/graph-member';
-import { query, request } from './client';
+import { query, request, transaction } from './client';
 
 const uuid = z.uuid().lowercase();
 export function user(uid: string, userId: string, graph: string, role: Role) {
@@ -43,7 +44,49 @@ export async function grant(owner: string, member: GraphMember) {
       allowed(func: uid(g)) { uid }
       u as var(func: eq(kg.userId, "${uuid.parse(userId)}"))
     }`,
-    mutations: [{ cond: '@if(eq(len(g), 1))', set: [user('uid(u)', userId, 'uid(g)', role)] }],
+    mutations: [{ cond: '@if(eq(len(g), 1))', set: [user('uid(u)', userId, 'uid(g)', role), revision('uid(g)')] }],
   });
   if (!result.queries.allowed.length) throw new Error('Access denied');
+}
+
+// A common conflict key prevents a concurrent role change or deletion from
+// committing independently of an edit authorized against an older snapshot.
+export function revision(uid: string) {
+  return { uid, 'kg.revision': randomUUID() };
+}
+
+export async function revoke(owner: string, graphId: string, userId: string) {
+  if (owner === userId) throw new Error('Cannot revoke owner');
+  const result = await request<{queries: {allowed: unknown[]}}>('/mutate?commitNow=true', {
+    query: `{
+      ${scope(owner, graphId, 'manage')}
+      allowed(func: uid(g)) { uid }
+      u as var(func: eq(kg.userId, "${uuid.parse(userId)}")) @filter(uid_in(kg.access, uid(g)))
+    }`,
+    mutations: [{ cond: '@if(eq(len(g), 1) AND eq(len(u), 1))',
+      delete: [{ uid: 'uid(u)', 'kg.access': [{ uid: 'uid(g)' }] }], set: [revision('uid(g)')] }],
+  });
+  if (!result.queries.allowed.length) throw new Error('Access denied');
+}
+
+export type Read = <R>(body: string) => Promise<R>;
+export type Change = { set?: object[]; delete?: object[] };
+export type Ref = { uid: string };
+export type Entity = Ref & { extra?: Ref[] };
+export type Root = Entity & { types?: string[] };
+
+// Resolve membership and every subsequent read at the same Dgraph timestamp.
+export function scoped<T>(userId: string, graphId: string, permission: 'read' | 'edit' | 'manage',
+  work: (root: Root, read: Read, commit: (change: Change) => Promise<void>) => Promise<T>) {
+  const access = scope(userId, graphId, permission);
+  return transaction(async tx => {
+    const read: Read = body => tx.read(`{ ${access} ${body} }`);
+    const { roots } = await read<{roots: Root[]}>(
+      'roots(func: uid(g)) { uid types: kg.edgeTypes }');
+    if (!roots.length) {
+      if (permission === 'read') return;
+      throw new Error('Access denied');
+    }
+    return work(roots[0], read, tx.commit);
+  });
 }

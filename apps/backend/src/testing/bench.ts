@@ -40,9 +40,9 @@ async function benchmark() {
       const { graphId, nodes } = graph;
       const create = await median(1, () => store.createGraph(userId, graph));
       const hop = await median(11, async i => {
-        assert.equal((await store.findNode(userId, graphId, nodes[i].nodeId))?.links.length, 2);
+        assert.equal((await store.findNodes(userId, graphId, [nodes[i].nodeId])).get(nodes[i].nodeId)?.links.length, 2);
       });
-      const edit = await median(11, i => store.renameNode(userId, graphId, nodes[i].nodeId, 'Updated ' + i));
+      const edit = await median(11, i => store.updateNode(userId, graphId, { ...nodes[i], label: 'Updated ' + i }));
       const copy = await median(3, async () => {
         const source = (await store.findGraph(userId, graphId))!;
         assert.equal(source.edges.length, size * 2);

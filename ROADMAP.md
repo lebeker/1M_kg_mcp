@@ -8,7 +8,7 @@ Each stage ends with a working result that the next stage can build on.
 | Stage | Milestones | Result |
 | --- | --- | --- |
 | 1. Technical proof | M1–M2 | A real MCP host renders an author-supplied widget with the right data for each call. |
-| 2. Graph database | M3–M5 | An agent can create, edit and search persistent graphs through MCP. |
+| 2. Graph storage and discovery | M3–M5 | Agents manage persistent graphs through MCP. People search and explore them in the web app. |
 | 3. Product POC | M6–M7 | An agent uses the same widget in chat and in a full browser application. |
 | 4. Hosted beta | M8–M9 | Users can authorize clients, share data, clone fragments and collaborate. |
 | 5. Paid service | M10 | Users can manage a subscription. |
@@ -48,40 +48,46 @@ Keep the fixed test identity for local development through M7. Enforce
 permissions in shared operations from the first write. The agent must be
 able to populate an empty database before we evaluate discovery.
 
-### M3 · Select a database and persist graph data · requires M1 and M2
+### M3 · Persist and manage graph data · requires M1 and M2
 
-- Define stable IDs, graph membership, node and edge properties, ownership
-  and external references. Specify how to represent fragment boundaries
-  and clone provenance.
-- Compare [storage candidates](docs/architecture.md) on graph traversal,
-  overlapping graphs, edits and fragment copies. Record latency, operating
-  cost and how each option supports filtered vector search. Document the
-  choice and how M5 will index changes.
-- Implement the database adapter, schema migrations and local setup.
-  Persist graphs, nodes, edges, widgets and ownership. Keep synthetic
-  fixtures and in-memory storage confined to tests.
+- Implement [persistent storage](docs/architecture.md), schemas and local setup.
+  Dgraph owns graphs, membership and typed relationships. PostgreSQL owns
+  accounts and private widgets. Enable pgvector for M5.
+- Implement create, read, update and delete through the storage contract
+  for graphs, nodes, edges and widgets. Enforce roles, validate endpoints
+  and remove incident edges atomically when deleting a node.
+- Verify stable IDs, graph isolation, property fidelity and concurrent writes.
+  Measure traversal, edits and fragment copies. Document M5 indexing and
+  future reference, fragment and clone boundaries.
 
-**Exit** — Start with an empty database. Write a graph with two connected
-nodes and a widget through the storage interface. Restart the backend and
-database. Read back the same IDs, properties, edge and ownership without
-reloading fixtures. Document how to repeat this from a clean checkout.
+**Exit** — From a clean checkout, persist a connected graph and private widget,
+restart the backend and databases and verify the same content and ownership.
+Exercise edits, rejection without partial writes and deletion without orphaned
+relationships. Keep synthetic fixtures confined to tests.
 
-### M4 · Create and edit graphs through MCP and the web API · requires M3
+### M4 · Expose graph operations and exchange data · requires M3
 
-- Expose shared operations to create, list, inspect, update and delete
-  graphs, nodes and edges. Support neighborhood traversal by ID.
-- Support batch writes and `kg/1` import and export. Define validation,
-  transaction boundaries and error reporting for invalid references.
-- Check write access before applying changes. Define what happens to
-  incident edges when a node is deleted.
+- Expose M3 operations through shared services, MCP tools and HTTP routes.
+  List accessible graphs, inspect nodes and traverse bounded neighborhoods.
+  Both transports use the same permissions, validation and error semantics.
+- Add batch operations and `kg/1` import and export. Preserve graph-local IDs,
+  custom properties and edge direction. Report invalid references by record.
+  Define the commit boundary of each batch.
 
-**Exit** — Starting with an empty database, an agent builds a graph through
-MCP, edits it, traverses an edge and deletes a node. Verify the resulting
-graph through the web API. Round-trip a `kg/1` export and verify that a
-rejected write leaves the graph unchanged.
+**Exit** — An agent populates an empty database through MCP. The web API
+reads the same graph, applies an edit and returns the resulting neighborhood.
+Round-trip a `kg/1` document and verify a rejected batch leaves no partial writes.
 
-### M5 · Index and search live graph data · requires M4
+### M5 · Search and discovery · requires M4
 
+Budget the search service and web app separately. Both can start after M4
+once they agree on result fields, evidence, pagination and access rules.
+Stage 2 requires both deliverables.
+
+#### M5a · Search service, MCP and HTTP
+
+- Serve the same ranked results, evidence and pagination through MCP and
+  the web app’s HTTP API.
 - Generate embeddings and query a real vector index. Specify when creates,
   edits and deletions become searchable and how to rebuild the index.
 - Search graphs, fragments and nodes. Apply caller permissions, graph scope
@@ -95,6 +101,28 @@ rejected write leaves the graph unchanged.
 ahead of competing fragments. An explicit graph ID excludes a better match
 elsewhere. Edit the data and verify the ranking reflects the change. Delete
 it and verify it disappears from search, including after an index rebuild.
+
+#### M5b · Search and discovery web app
+
+Build on `apps/web`. The current UUID lookup page is a technical proof.
+The main journey starts with a question or topic and ends with a useful
+node or fragment in its graph context.
+
+| Work to estimate separately | Deliverable |
+| --- | --- |
+| Search and results | Search across accessible graphs, narrow by graph and kind, show excerpts, match evidence and source graph. Support loading, empty, error and paginated states. |
+| Graph exploration | Open a result, inspect properties and sources, follow typed relationships and expand a bounded neighborhood. Evaluate reuse of the existing `kg/1` viewer for this view. |
+| Navigation and state | Link directly to results and nodes. Preserve the query, filters and position when navigating back. |
+| Browser verification | Check keyboard access, narrow screens, permission boundaries and responsiveness on personal graphs and a larger catalogue. Measure time to first useful result and neighborhood render. |
+
+Keep editing secondary. M4 supplies changes through MCP and HTTP. M6 adds
+widget suggestions for a selection. M7 launches author-built templates.
+Neither replaces the platform's search interface.
+
+**Exit** — In a browser, start without IDs, search a topic, explain a match
+from the displayed evidence, follow a relationship and return to the same
+results. Reload a deep link. Check that inaccessible graphs never appear
+in results, counts or neighbors. Compare the selected record with MCP.
 
 ## Stage 3 — Prove the complete widget workflow
 

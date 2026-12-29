@@ -7,8 +7,9 @@ timestamp: 2026-12-24T11:09:17Z
 
 # Platform architecture
 
-Use a pnpm TypeScript monorepo with two applications. The React web app manages
-accounts, graphs and widgets. One NestJS backend has independent web API and
+Use a pnpm TypeScript monorepo with two applications. The React web app focuses on
+searching accessible graphs, inspecting evidence and exploring neighborhoods.
+It also provides account and widget controls as those features arrive. One NestJS backend has independent web API and
 MCP modules. Both use shared graph operations and permissions. Keep MCP free
 of web controllers and browser sessions so it can move to a separate process.
 
@@ -27,6 +28,6 @@ the HTML wrapper. One NestJS storage provider implements the asynchronous
 
 PostgreSQL owns accounts and private widgets. Dgraph owns graph roots,
 memberships and content. Dgraph binds the requested graph through the
-caller's access edge and checks its role in the same query or mutation.
+caller's access edge and checks its role in the same Dgraph transaction.
 pgvector is installed for M5. See [M3](m3.md) for the schema, retry
 protocol, measurements and proposed reference model.

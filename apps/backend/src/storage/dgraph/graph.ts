@@ -3,9 +3,9 @@ import { z } from 'zod';
 import type { Graph } from '../../models/graph';
 import type { Edge } from '../../models/edge';
 import type { NodeSummary, NodeRecord } from '../../models/node';
-import { query, request } from './client';
+import { request } from './client';
 import { predicate } from './predicates';
-import { scope, user } from './access';
+import { revision, scoped, user } from './access';
 import { decode, encode, edgeProperties, facets, facetText, readText, graphFields, nodeFields, selection } from './properties';
 
 const blank = (id: string) => '_:n' + id.replaceAll('-', '');
@@ -19,12 +19,23 @@ function creationHash(userId: string, graph: Graph) {
   return createHash('sha256').update(serialized).digest('hex');
 }
 
+export function nodeFieldsFor(n: NodeRecord) {
+  return { 'kg.nodeId': n.nodeId, 'kg.externalId': n.externalId, 'kg.label': n.label,
+    'kg.kind': n.kind, 'kg.description': n.description, ...encode(n.properties, nodeFields) };
+}
+
+export function edgeTarget(e: Edge, uid: string) {
+  const key = predicate(e.type);
+  return { uid, [key + '|edgeId']: e.edgeId, [key + '|label']: facetText(e.label),
+    [key + '|direction']: e.direction, ...facets(key, e.properties) };
+}
+
 export async function insertGraph(userId: string, graph: Graph) {
   const { graphId, nodes, edges, title, description, properties } = graph;
   const types = [...new Set(edges.map(e => e.type))];
   const hash = creationHash(userId, graph);
   const root = {
-    uid: '_:root', 'dgraph.type': 'Graph', 'kg.graphId': graphId, 'kg.title': title,
+    ...revision('_:root'), 'dgraph.type': 'Graph', 'kg.graphId': graphId, 'kg.title': title,
     'kg.description': description, 'kg.creationHash': hash, 'kg.edgeTypes': types,
     ...encode(properties, graphFields),
   };
@@ -32,16 +43,14 @@ export async function insertGraph(userId: string, graph: Graph) {
   for (const n of nodes) {
     records.set(n.nodeId, {
       uid: blank(n.nodeId), 'dgraph.type': 'Node', 'kg.memberOf': { uid: root.uid },
-      'kg.nodeId': n.nodeId, 'kg.externalId': n.externalId, 'kg.label': n.label,
-      'kg.kind': n.kind, 'kg.description': n.description, ...encode(n.properties, nodeFields),
+      ...nodeFieldsFor(n),
     });
   }
   for (const e of edges) {
     const source = records.get(e.fromNodeId)!;
     const key = predicate(e.type);
     const targets = (source[key] ??= []) as object[];
-    targets.push({ uid: blank(e.toNodeId), [key + '|edgeId']: e.edgeId,
-      [key + '|label']: facetText(e.label), [key + '|direction']: e.direction, ...facets(key, e.properties) });
+    targets.push(edgeTarget(e, blank(e.toNodeId)));
   }
   const owner = user('uid(u)', userId, root.uid, 'owner');
   const result = await request<{queries: {existing: {hash: string}[]}}>('/mutate?commitNow=true', {
@@ -57,7 +66,14 @@ export async function insertGraph(userId: string, graph: Graph) {
 
 type Row = Omit<NodeRecord, 'properties'> & Record<string, unknown>;
 type Root = Pick<Graph, 'title'|'description'> & Record<string, unknown>;
-type Target = {nodeId: string} & Record<string, string>;
+export type Target = {nodeId: string} & Record<string, string>;
+
+export function decodeEdge(fromNodeId: string, type: string, target: Target): Edge {
+  const key = predicate(type);
+  return { fromNodeId, toNodeId: target.nodeId, type,
+    edgeId: target[key + '|edgeId'], label: readText(target[key + '|label']),
+    direction: target[key + '|direction'] as Edge['direction'], properties: edgeProperties(key, target) };
+}
 
 function relations(types: string[], includeFacets: boolean) {
   return types.map(type => `${predicate(type)} @filter(uid_in(kg.memberOf, uid(g)))
@@ -66,83 +82,71 @@ function relations(types: string[], includeFacets: boolean) {
 
 const uuid = z.uuid().lowercase();
 
-async function edgeTypes(access: string) {
-  const { roots } = await query<{roots: {types?: string[]}[]}>(`{
-    ${access}
-    roots(func: uid(g)) { uid types: kg.edgeTypes }
-  }`);
-  if (!roots.length) return;
-  return roots[0].types ?? [];
-}
-
 export async function readNodes(userId: string, graphId: string, ids: string[]) {
   const nodes = new Map<string, NodeSummary>();
   const unique = [...new Set(ids)];
   if (!unique.length || !uuid.safeParse(graphId).success || unique.some(id => !uuid.safeParse(id).success))
     return nodes;
-  const access = scope(userId, graphId, 'read');
-  const types = await edgeTypes(access);
-  if (!types) return nodes;
-  const { rows } = await query<{rows: Row[]}>(`{
-    ${access}
-    rows(func: eq(kg.nodeId, ${JSON.stringify(unique)})) @filter(uid_in(kg.memberOf, uid(g))) {
-      nodeId: kg.nodeId kind: kg.kind label: kg.label description: kg.description
-      ${relations(types, false)}
+  await scoped(userId, graphId, 'read', async ({ types = [] }, read) => {
+    const { rows } = await read<{rows: Row[]}>(`
+      rows(func: eq(kg.nodeId, ${JSON.stringify(unique)})) @filter(uid_in(kg.memberOf, uid(g))) {
+        nodeId: kg.nodeId kind: kg.kind label: kg.label description: kg.description
+        ${relations(types, false)}
+      }
+    `);
+    for (const row of rows) {
+      const { nodeId, kind, label, description } = row;
+      const links = types.flatMap(type => (row[predicate(type)] as Target[] ?? []).map(t => t.nodeId));
+      nodes.set(nodeId, { nodeId, kind, label, description, links: [...new Set(links)] });
     }
-  }`);
-  for (const row of rows) {
-    const { nodeId, kind, label, description } = row;
-    const links = types.flatMap(type => (row[predicate(type)] as Target[] ?? []).map(t => t.nodeId));
-    nodes.set(nodeId, { nodeId, kind, label, description, links: [...new Set(links)] });
-  }
+  });
   return nodes;
 }
 
 export async function readGraph(userId: string, graphId: string): Promise<Graph | undefined> {
   if (!uuid.safeParse(graphId).success) return;
-  const access = scope(userId, graphId, 'read');
-  const types = await edgeTypes(access);
-  if (!types) return;
-  const { graphs } = await query<{graphs: (Root & {members?: Row[]})[]}>(`{
-    ${access}
-    graphs(func: uid(g)) {
-      title: kg.title description: kg.description ${selection(graphFields)}
-      members: ~kg.memberOf {
-        nodeId: kg.nodeId externalId: kg.externalId kind: kg.kind label: kg.label
-        description: kg.description ${selection(nodeFields)} ${relations(types, true)}
+  return scoped(userId, graphId, 'read', async ({ types = [] }, read) => {
+    const { graphs } = await read<{graphs: (Root & {members?: Row[]})[]}>(`
+      graphs(func: uid(g)) {
+        title: kg.title description: kg.description ${selection(graphFields)}
+        members: ~kg.memberOf {
+          nodeId: kg.nodeId externalId: kg.externalId kind: kg.kind label: kg.label
+          description: kg.description ${selection(nodeFields)} ${relations(types, true)}
+        }
       }
-    }
-  }`);
-  const root = graphs[0];
-  if (!root) return;
-  const rows = root.members ?? [];
-  const edges: Edge[] = [];
-  const nodes = rows.map(row => {
-    for (const type of types) {
-      const key = predicate(type);
-      for (const target of (row[key] as Target[] ?? [])) {
-        edges.push({ fromNodeId: row.nodeId, toNodeId: target.nodeId, type,
-          edgeId: target[key + '|edgeId'], label: readText(target[key + '|label']),
-          direction: target[key + '|direction'] as Edge['direction'], properties: edgeProperties(key, target) });
+    `);
+    const root = graphs[0];
+    if (!root) return;
+    const rows = root.members ?? [];
+    const edges: Edge[] = [];
+    const nodes = rows.map(row => {
+      for (const type of types) {
+        const key = predicate(type);
+        for (const target of (row[key] as Target[] ?? [])) {
+          edges.push(decodeEdge(row.nodeId, type, target));
+        }
       }
-    }
-    const { nodeId, label, kind, description, externalId } = row;
-    return { nodeId, label, kind, ...(externalId && { externalId }),
-      ...(description !== undefined && { description }), properties: decode(row, nodeFields) };
+      return decodeNode(row);
+    });
+    return { graphId, title: root.title, description: root.description,
+      properties: decode(root, graphFields), nodes, edges };
   });
-  return { graphId, title: root.title, description: root.description,
-    properties: decode(root, graphFields), nodes, edges };
 }
 
-export async function rename(userId: string, graphId: string, nodeId: string, label: string) {
-  const result = await request<{queries: {allowed: unknown[]; found: unknown[]}}>('/mutate?commitNow=true', {
-    query: `{
-      ${scope(userId, graphId, 'edit')}
-      allowed(func: uid(g)) { uid }
-      found(func: eq(kg.nodeId, "${uuid.parse(nodeId)}")) @filter(uid_in(kg.memberOf, uid(g))) { n as uid }
-    }`,
-    mutations: [{ cond: '@if(eq(len(n), 1))', set: [{ uid: 'uid(n)', 'kg.label': label }] }],
+function decodeNode(row: Row): NodeRecord {
+  const { nodeId, label, kind, description, externalId } = row;
+  return { nodeId, label, kind, ...(externalId && { externalId }),
+    ...(description !== undefined && { description }), properties: decode(row, nodeFields) };
+}
+
+export async function readNode(userId: string, graphId: string, nodeId: string) {
+  if (!uuid.safeParse(graphId).success || !uuid.safeParse(nodeId).success) return;
+  return scoped(userId, graphId, 'read', async (_, read) => {
+    const { rows } = await read<{rows: Row[]}>(`
+      rows(func: eq(kg.nodeId, "${nodeId}")) @filter(uid_in(kg.memberOf, uid(g))) {
+        nodeId: kg.nodeId externalId: kg.externalId kind: kg.kind label: kg.label
+        description: kg.description ${selection(nodeFields)}
+      }`);
+    return rows[0] && decodeNode(rows[0]);
   });
-  if (!result.queries.allowed.length) throw new Error('Access denied');
-  if (!result.queries.found.length) throw new Error('Node not found');
 }

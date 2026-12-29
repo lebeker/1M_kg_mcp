@@ -1,6 +1,6 @@
 # M3 implementation plan
 
-**Goal** — Start with an empty database, persist a graph and a widget, restart the entire stack and recover both with their original IDs, properties and ownership.
+**Goal** — Start with an empty database, support CRUD for graphs, nodes, edges and private widgets, restart the entire stack and recover retained records with their original IDs, properties and ownership.
 
 ## 1. Set up persistent storage
 
@@ -34,7 +34,7 @@ A user can belong to many graphs. A graph can have many members. Dgraph commits 
 
 ## 3. Files and modules
 
-Proposed paths are relative to the repository root. Keep the existing NestJS modules. Both MCP and HTTP call `OperationsModule`, which uses the `Storage` contract exported by `StorageModule`.
+Paths are relative to the repository root. Keep the existing NestJS modules. Both MCP and HTTP call `OperationsModule`, which uses the `Storage` contract exported by `StorageModule`.
 
 | Path | Responsibility |
 | --- | --- |
@@ -56,14 +56,15 @@ Proposed paths are relative to the repository root. Keep the existing NestJS mod
 | `storage/persistent.storage.ts` | Dispatch graph operations to Dgraph and account and widget operations to PostgreSQL. |
 | `storage/postgres/client.ts`, `storage/postgres/users.ts`, `storage/postgres/widgets.ts` | Connection pool, transactions, users and widgets. |
 | `storage/dgraph/client.ts`, `storage/dgraph/graph.ts`, `storage/dgraph/predicates.ts`, `storage/dgraph/access.ts`, `storage/dgraph/properties.ts` | Client lifecycle, scoped reads and writes, typed edges and predicate mapping. |
+| `storage/dgraph/edit.ts` | Replace graph details, edit nodes and typed edges, remove incident edges and delete graphs atomically. |
 | `operations/graph.ts`, `operations/widgets.ts`, `operations/binding.ts` | Enforce roles and ownership, load graph data and preserve explicit widget bindings. Register providers in `operations/operations.module.ts`. |
 | `config.ts`, `main.ts`, `client.ts` | Database configuration, local caller setup and explicit CLI lookup arguments. |
 | `testing/fixtures/`, `testing/database.ts` | Test data and isolated database setup. Remove `storage/memory.storage.ts` from runtime. |
-| `storage.test.ts`, `lookup.test.ts`, `widgets.test.ts` | Storage acceptance checks and M1/M2 regressions. |
+| `crud.test.ts`, `storage.test.ts`, `lookup.test.ts`, `widgets.test.ts` | Storage acceptance checks and M1/M2 regressions. |
 
 ## 4. Connect the backend
 
-- Extend the existing storage contract to persist and retrieve a graph with its nodes and edges. Persist widget code, inputs, dependencies and owner.
+- Provide create, read, update and delete operations for graphs, nodes, edges and private widgets. Graph updates replace metadata only. Only owners can delete graphs or revoke access.
 - Keep the fixed local identity. Replace hardcoded grants with Dgraph access edges. Owners manage access, editors can modify content and viewers can read.
 - Check the caller and graph scope in shared operations. Constrain every traversal to the authorized graph. Test that knowing another graph’s node ID grants no access.
 - Use a single Dgraph upsert for graph creation. Retry the same payload safely after a lost response.
@@ -74,8 +75,8 @@ Proposed paths are relative to the repository root. Keep the existing NestJS mod
 1. Start clean, apply migrations twice and verify that no demo graphs appear.
 2. Through the storage interface, create two connected nodes in a graph and register a private widget. Record IDs, properties, edge type, roles and widget contents.
 3. Restart PostgreSQL, Dgraph and the backend without reseeding. Compare every recorded value. Repeat lookup through MCP and HTTP and display the widget.
-4. Test denied reads and writes, invalid edges, interrupted creation and retries. Run the existing M1 and M2 tests against isolated databases.
+4. Test denied reads and writes, replacement, cascading deletion, concurrent edits, invalid edges, interrupted creation and retries. Run the existing M1 and M2 tests against isolated databases.
 5. Measure traversal, edits and fragment copies on personal graphs and a larger generated catalogue. Record latency, memory and disk usage. Document how M5 will filter by access and refresh the index after changes.
 6. Publish clean-checkout commands and observed results in the repository. Run the workspace build and tests.
 
-**Scope** — M4 adds public graph editing tools and `kg/1` import/export. M5 adds embeddings and search. M3 introduces no substitute search implementation.
+**Scope** — M4 exposes operations through MCP and HTTP and adds batches and `kg/1` import/export. M5 adds search and a discovery web app. M3 introduces no substitute search implementation.
