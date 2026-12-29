@@ -35,6 +35,15 @@ node, subgraph or graph. A preference tool could remember the user's choice.
 Semantic relevance and similarity of graph structures are separate search
 problems. The structural matching algorithm remains open.
 
+## Application and capability discovery
+
+Widget input binding is not the entire application-selection workflow.
+The KG skill also needs to discover full applications by task and inspect
+their graph conventions and required/recommended agent capabilities, as it
+does with local app declarations. Return that information without claiming
+that those capabilities are installed in the host. See the
+[client contract](./skill-integration.md#additional-agent-capabilities).
+
 ## POC check
 
 The host can learn the UI resource URI from the tool definition before
