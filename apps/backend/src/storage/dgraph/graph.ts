@@ -20,7 +20,7 @@ function creationHash(userId: string, graph: Graph) {
 }
 
 export function nodeFieldsFor(n: NodeRecord) {
-  return { 'kg.nodeId': n.nodeId, 'kg.externalId': n.externalId, 'kg.label': n.label,
+  return { 'kg.nodeId': n.nodeId, 'kg.label': n.label,
     'kg.kind': n.kind, 'kg.description': n.description, ...encode(n.properties, nodeFields) };
 }
 
@@ -110,7 +110,7 @@ export async function readGraph(userId: string, graphId: string): Promise<Graph 
       graphs(func: uid(g)) {
         title: kg.title description: kg.description ${selection(graphFields)}
         members: ~kg.memberOf {
-          nodeId: kg.nodeId externalId: kg.externalId kind: kg.kind label: kg.label
+          nodeId: kg.nodeId kind: kg.kind label: kg.label
           description: kg.description ${selection(nodeFields)} ${relations(types, true)}
         }
       }
@@ -134,8 +134,8 @@ export async function readGraph(userId: string, graphId: string): Promise<Graph 
 }
 
 function decodeNode(row: Row): NodeRecord {
-  const { nodeId, label, kind, description, externalId } = row;
-  return { nodeId, label, kind, ...(externalId && { externalId }),
+  const { nodeId, label, kind, description } = row;
+  return { nodeId, label, kind,
     ...(description !== undefined && { description }), properties: decode(row, nodeFields) };
 }
 
@@ -144,7 +144,7 @@ export async function readNode(userId: string, graphId: string, nodeId: string) 
   return scoped(userId, graphId, 'read', async (_, read) => {
     const { rows } = await read<{rows: Row[]}>(`
       rows(func: eq(kg.nodeId, "${nodeId}")) @filter(uid_in(kg.memberOf, uid(g))) {
-        nodeId: kg.nodeId externalId: kg.externalId kind: kg.kind label: kg.label
+        nodeId: kg.nodeId kind: kg.kind label: kg.label
         description: kg.description ${selection(nodeFields)}
       }`);
     return rows[0] && decodeNode(rows[0]);

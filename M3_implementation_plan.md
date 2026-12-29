@@ -14,14 +14,14 @@ Add Docker Compose with pinned versions, persistent volumes, health checks and e
 
 ## 2. Entities and ownership
 
-Application IDs are stable UUIDs. Dgraph UIDs stay inside the adapter. An optional `externalId` preserves an imported identifier within its graph.
+Application IDs are stable UUIDs. Dgraph UIDs stay inside the adapter.
 
 | Entity | Core fields | Meaning and storage |
 | --- | --- | --- |
 | User | `userId` | PostgreSQL `users` owns the account. The Dgraph user root holds its UUID and access edges. |
 | Graph | `graphId`, `title`, `description`, `properties` | One Dgraph Graph root owns its UUID, title, description and properties. Nodes point to it via `kg.memberOf`. |
 | GraphMember | `graphId`, `userId`, `role` | Dgraph User → Graph via `kg.access` with a role facet. Exactly one owner per graph. Other members are editors or viewers. |
-| Node | `nodeId`, `externalId?`, `kind`, `label`, `description?`, `properties` | Dgraph node. Its membership link points to one graph root in M3. The graph ID scopes access independently of node identity. |
+| Node | `nodeId`, `kind`, `label`, `description?`, `properties` | Dgraph node. Its membership link points to one graph root in M3. The graph ID scopes access independently of node identity. |
 | Edge | `edgeId`, `fromNodeId`, `toNodeId`, `type`, `label`, `direction`, `properties` | Native Dgraph relationship between nodes of the same graph. Map the type to a predicate and preserve the original label, direction, ID and metadata on the edge. |
 | Widget | `widgetId`, `ownerId`, `name`, `code`, `inputs`, `dependencies` | PostgreSQL `widgets`. A private component belongs to a user and can be reused across graphs. |
 

@@ -30,7 +30,7 @@ test('graph, node and edge writes enforce roles, replace properties and clean up
   const changed = { nodeId: a.nodeId, kind: 'source', label: 'New', properties: { level: 2, other: true } };
   await store.updateNode(editor, graphId, changed);
   assert.deepEqual(await store.findNode(owner, graphId, a.nodeId), changed);
-  await assert.rejects(store.updateNode(owner, graphId, { ...changed, externalId: b.externalId }), /Ambiguous/);
+  await assert.rejects(store.createNode(owner, graphId, a), /Duplicate node ID/);
   assert.deepEqual(await store.findNode(owner, graphId, a.nodeId), changed);
 
   const edge = { ...yeast.edges[0], type: 'ref', edgeId: randomUUID(), fromNodeId: a.nodeId, toNodeId: b.nodeId };
@@ -100,14 +100,14 @@ test('private widget updates and deletes require ownership', async t => {
   assert.equal(await store.findWidget(owner, widgetId), undefined);
 });
 
-test('concurrent creates cannot claim the same graph-local ID twice', async t => {
+test('concurrent creates cannot claim the same node ID twice', async t => {
   const app = await start(true, 0);
   t.after(() => app.close());
   const store = app.get(Storage);
   const graphId = randomUUID();
   await store.createGraph(owner, { ...yeast, graphId, nodes: [], edges: [] });
   const results = await Promise.allSettled([0, 1].map(() =>
-    store.createNode(owner, graphId, { ...yeast.nodes[0], nodeId: randomUUID() })));
+    store.createNode(owner, graphId, yeast.nodes[0])));
   assert.equal(results.filter(r => r.status === 'fulfilled').length, 1);
   assert.equal((await store.findGraph(owner, graphId))?.nodes.length, 1);
 });

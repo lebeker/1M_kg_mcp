@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { properties } from './node';
 
 export const edge = z.strictObject({
   edgeId: z.uuid().lowercase(),
@@ -8,6 +7,6 @@ export const edge = z.strictObject({
   type: z.string().trim().min(1).max(100),
   label: z.string(),
   direction: z.enum(['in', 'out', 'both', 'none']),
-  properties,
+  properties: z.record(z.string(), z.json()),
 });
 export type Edge = z.infer<typeof edge>;

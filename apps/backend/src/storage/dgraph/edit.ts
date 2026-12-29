@@ -64,21 +64,16 @@ export function deleteGraph(owner: string, graphId: string) {
 
 export async function saveNode(userId: string, graphId: string, input: NodeRecord, mode: 'create' | 'update') {
   const data = node.parse(input);
-  if (data.externalId === data.nodeId) throw new Error('Ambiguous external ID');
   await write(userId, graphId, 'edit', async (root, read) => {
-    const ids = JSON.stringify([data.nodeId, ...(data.externalId ? [data.externalId] : [])]);
-    const { matches, aliases } = await read<{matches: (Entity & {id: string})[]; aliases: Ref[]}>(`
-      matches(func: eq(kg.nodeId, ${ids})) @filter(uid_in(kg.memberOf, uid(g))) {
-        uid id: kg.nodeId extra: kg.extra { uid }
-      }
-      aliases(func: eq(kg.externalId, ${ids})) @filter(uid_in(kg.memberOf, uid(g))) { uid }`);
-    const existing = matches.find(n => n.id === data.nodeId);
+    const { matches: [existing] } = await read<{matches: Entity[]}>(`
+      matches(func: eq(kg.nodeId, "${data.nodeId}")) @filter(uid_in(kg.memberOf, uid(g))) {
+        uid extra: kg.extra { uid }
+      }`);
     if (mode === 'create' && existing) throw new Error('Duplicate node ID');
     if (mode === 'update' && !existing) throw new Error('Node not found');
-    if ([...matches, ...aliases].some(n => n.uid !== existing?.uid)) throw new Error('Ambiguous external ID');
     const fields = nodeFieldsFor(data);
     if (!existing) return { set: [{ uid: '_:new', 'dgraph.type': 'Node', 'kg.memberOf': { uid: root.uid }, ...fields }] };
-    const optional = [...nodeFields, 'description', 'externalId'];
+    const optional = [...nodeFields, 'description'];
     const replacement = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined));
     return { set: [{ uid: existing.uid, ...replacement }], delete: clearFields(existing, optional, replacement) };
   });

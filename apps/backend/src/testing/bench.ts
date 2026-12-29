@@ -8,7 +8,7 @@ import { Storage } from '../storage/storage';
 
 function generate(size: number): Graph {
   const nodes = Array.from({ length: size }, (_, i) => ({
-    nodeId: randomUUID(), externalId: String(i), kind: 'topic', label: 'Topic ' + i,
+    nodeId: randomUUID(), kind: 'topic', label: 'Topic ' + i,
     properties: { group: i % 10 },
   }));
   const edges = nodes.flatMap(({ nodeId }, i) => ['next', 'related'].map((type, j) => ({
@@ -43,10 +43,12 @@ async function benchmark() {
         assert.equal((await store.findNodes(userId, graphId, [nodes[i].nodeId])).get(nodes[i].nodeId)?.links.length, 2);
       });
       const edit = await median(11, i => store.updateNode(userId, graphId, { ...nodes[i], label: 'Updated ' + i }));
+      const selection = new Set(nodes.slice(0, 10).map(n => n.nodeId));
       const copy = await median(3, async () => {
         const source = (await store.findGraph(userId, graphId))!;
         assert.equal(source.edges.length, size * 2);
-        const selected = source.nodes.filter(n => Number(n.externalId) < 10);
+        const selected = source.nodes.filter(n => selection.has(n.nodeId));
+        assert.equal(selected.length, 10);
         const ids = new Map(selected.map(n => [n.nodeId, randomUUID()]));
         await store.createGraph(userId, {
           ...source, graphId: randomUUID(),
