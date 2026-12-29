@@ -4,6 +4,7 @@ import type { GraphNode } from '../models/node';
 import type { Widget, WidgetDefinition } from '../models/widget';
 
 export abstract class Storage {
+  abstract registerUser(userId: string): Promise<void>;
   abstract createGraph(userId: string, graph: Graph): Promise<void>;
   abstract findGraph(userId: string, graphId: string): Promise<Graph | undefined>;
   abstract findNode(userId: string, graphId: string, id: string): Promise<GraphNode | undefined>;

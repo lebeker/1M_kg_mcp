@@ -40,11 +40,22 @@ export function decode(row: Fields, fields: string[]): Properties {
   return Object.fromEntries(entries);
 }
 
+// Dgraph infers dates for string facets such as "0001" and "2024-01-02".
+// Escape the date prefix and the escape character itself, leaving ordinary text readable.
+export function facetText(value: string) {
+  return /^(?:~|[0-9]{4})/.test(value) ? '~' + value : value;
+}
+
+export function readText(value: string) {
+  return value.startsWith('~') ? value.slice(1) : value;
+}
+
 export function facets(key: string, properties: Properties) {
   return Object.fromEntries(Object.entries(properties).map(([name, value]) => {
     const complex = typeof value === 'object';
     const suffix = /^[a-zA-Z][a-zA-Z0-9_]*$/.test(name) ? name : '_' + Buffer.from(name).toString('hex');
-    return [key + (complex ? '|json_' : '|prop_') + suffix, complex ? JSON.stringify(value) : value];
+    const encoded = typeof value === 'string' ? facetText(value) : complex ? JSON.stringify(value) : value;
+    return [key + (complex ? '|json_' : '|prop_') + suffix, encoded];
   }));
 }
 
@@ -52,10 +63,12 @@ export function edgeProperties(key: string, target: Fields): Properties {
   const entries = [];
   for (const [field, value] of Object.entries(target)) {
     const complex = field.startsWith(key + '|json_');
-    if (!complex && !field.startsWith(key + '|prop_')) continue;
-    const suffix = field.slice(key.length + 6);
+    const prefix = key + (complex ? '|json_' : '|prop_');
+    if (!field.startsWith(prefix)) continue;
+    const suffix = field.slice(prefix.length);
     const name = suffix.startsWith('_') ? Buffer.from(suffix.slice(1), 'hex').toString() : suffix;
-    entries.push([name, complex ? JSON.parse(value as string) : value]);
+    const decoded = typeof value !== 'string' ? value : complex ? JSON.parse(value) : readText(value);
+    entries.push([name, decoded]);
   }
   return Object.fromEntries(entries);
 }

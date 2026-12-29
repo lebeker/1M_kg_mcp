@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 const project = 'kgtest-' + randomUUID();
@@ -18,10 +19,14 @@ if (require.main === module) {
       stdio: 'inherit', env: { ...env, KG_PG_PORT: port('postgres', '5432'),
         KG_DGRAPH_PORT: port('alpha', '8080'), KG_TEST_PROJECT: project },
     });
+    run('--test', 'dist/testing/startup.test.js');
     run('dist/storage/migrate.js');
     run('dist/storage/migrate.js');
     run('--test', 'dist/storage.test.js');
-    run('--test', 'dist/lookup.test.js', 'dist/widgets.test.js');
+    const tests = readdirSync('src', { recursive: true, encoding: 'utf8' })
+      .filter(name => name.endsWith('.test.ts') && !['storage.test.ts', 'testing/startup.test.ts'].includes(name))
+      .map(name => join('dist', name.replace(/\.ts$/, '.js')));
+    if (tests.length) run('--test', ...tests);
     if (process.argv.includes('--bench')) run('dist/testing/bench.js');
   } finally {
     compose('down', '-v', '--timeout', '5');

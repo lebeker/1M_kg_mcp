@@ -5,6 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import { CALLER, Caller } from './models/caller';
 import { ALLOWED_ORIGINS, localCaller, HOST, MCP_PATH, PORT } from './config';
 import { McpModule } from './mcp/mcp.module';
+import { Storage } from './storage/storage';
 import { WebModule } from './web/web.module';
 
 export async function start(mcpOnly: boolean, port = PORT, caller: Caller | null = localCaller) {
@@ -26,8 +27,15 @@ export async function start(mcpOnly: boolean, port = PORT, caller: Caller | null
       return res.set('Allow', 'POST, OPTIONS').sendStatus(405);
     next();
   });
-  await app.listen(port, HOST);
-  return app;
+  try {
+    await app.init();
+    if (caller) await app.get(Storage).registerUser(caller.userId);
+    await app.listen(port, HOST);
+    return app;
+  } catch (error) {
+    await app.close();
+    throw error;
+  }
 }
 
 if (require.main === module) {

@@ -41,10 +41,10 @@ function App() {
       event.preventDefault();
       void lookup(graph.trim(), id.trim());
     }}>
-      <label>Graph
+      <label>Graph UUID
         <input required value={graph} onChange={event => setGraph(event.target.value)} />
       </label>
-      <label>Node ID
+      <label>Node UUID
         <input required value={id} onChange={event => setId(event.target.value)} />
       </label>
       <button disabled={!graph.trim() || !id.trim() || message === 'Looking up node…'}>Look up</button>

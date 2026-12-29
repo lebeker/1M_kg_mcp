@@ -3,6 +3,9 @@ import type { Graph } from '../../models/graph';
 import { localCaller } from '../../config';
 import { Storage } from '../../storage/storage';
 
+if (!/^kgtest-[a-f0-9-]{36}$/.test(process.env.KG_TEST_PROJECT ?? ''))
+  throw new Error('Use pnpm test to run fixtures in an isolated database');
+
 export const restricted = { userId: randomUUID() };
 export const biology = randomUUID(), materials = randomUUID();
 export const P1 = randomUUID(), P2 = randomUUID(), T1 = randomUUID(), P3 = randomUUID();
@@ -26,6 +29,8 @@ export const yeast: Graph = {
 };
 
 export async function seed(store: Storage) {
+  await store.registerUser(localCaller.userId);
+  await store.registerUser(restricted.userId);
   await store.createGraph(localCaller.userId, yeast);
   await store.createGraph(localCaller.userId, {
     graphId: materials, title: 'Materials', description: '', properties: {}, edges: [],

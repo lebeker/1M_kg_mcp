@@ -11,7 +11,9 @@ import { Storage } from './storage/storage';
 import { Postgres } from './storage/postgres/client';
 import { query, request } from './storage/dgraph/client';
 import type { Graph } from './models/graph';
-import { WidgetOperations } from './operations/widgets';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { yeast, biology, T1, P1 } from './testing/fixtures/graphs';
 
 const widget = JSON.parse(readFileSync(join(__dirname, '../../../examples/publications.json'), 'utf8'));
@@ -31,8 +33,7 @@ function ordered(g: Graph) {
 }
 
 test('empty stack, persistent graph, roles, widget, interrupted creation and full restart', async t => {
-  const project = process.env.KG_TEST_PROJECT;
-  assert.match(project ?? '', /^kgtest-[a-f0-9-]{36}$/);
+  const project = process.env.KG_TEST_PROJECT!;
   const first = await start(false, 0);
   let closed = false;
   t.after(async () => { if (!closed) await first.close(); });
@@ -44,6 +45,8 @@ test('empty stack, persistent graph, roles, widget, interrupted creation and ful
   assert.deepEqual(await query('{ roots(func: has(kg.graphId)) { uid } }'), { roots: [] });
   assert.equal((await sql.query("SELECT '[1,2]'::vector <-> '[4,6]'::vector AS d")).rows[0].d, 5);
   const store = first.get(Storage);
+  await store.registerUser(viewer);
+  await store.registerUser(editor);
   await store.createGraph(owner, graph);
   await store.grant(owner, { userId: viewer, graphId: biology, role: 'viewer' });
   await store.grant(owner, { userId: editor, graphId: biology, role: 'editor' });
@@ -80,7 +83,7 @@ test('empty stack, persistent graph, roles, widget, interrupted creation and ful
   await first.close();
   closed = true;
 
-  const compose = (...args: string[]) => execFileSync('docker', ['compose', '-p', project!, ...args], {
+  const compose = (...args: string[]) => execFileSync('docker', ['compose', '-p', project, ...args], {
     encoding: 'utf8', env: { ...process.env, KG_PG_PORT: '0', KG_DGRAPH_PORT: '0' },
   });
   compose('down', '--timeout', '5');
@@ -100,16 +103,21 @@ test('empty stack, persistent graph, roles, widget, interrupted creation and ful
   const base = await app.getUrl();
   const record = await lookup(base, biology, T1);
   assert.deepEqual(record, await (await fetch(base + '/api/graphs/' + biology + '/nodes/' + T1)).json());
-  const shown = await app.get(WidgetOperations).resolve(localCaller,
-    { widgetId, graphId: biology, bindings: { papers: [P1] } });
-  assert.deepEqual(shown.props.papers, [await restored.findNode(owner, biology, P1)]);
+  const client = new Client({ name: 'restart-test', version: '1' });
+  try {
+    await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', base)));
+    const shown = CallToolResultSchema.parse(await client.callTool({ name: 'displayWidget',
+      arguments: { widgetId, graphId: biology, bindings: { papers: [P1] } } }));
+    assert.deepEqual(shown.structuredContent?.props, { papers: [await restored.findNode(owner, biology, P1)] });
+  } finally { await client.close(); }
 });
 
 test('roles, graph boundaries, retries, invalid edges and native facet collision', async t => {
-  assert.match(process.env.KG_TEST_PROJECT ?? '', /^kgtest-[a-f0-9-]{36}$/);
   const app = await start(true, 0);
   t.after(() => app.close());
   const store = app.get(Storage);
+  await store.registerUser(viewer);
+  await store.registerUser(editor);
   await store.createGraph(owner, graph);
   await store.grant(owner, { userId: viewer, graphId: biology, role: 'viewer' });
   await store.grant(owner, { userId: editor, graphId: biology, role: 'editor' });
@@ -117,6 +125,9 @@ test('roles, graph boundaries, retries, invalid edges and native facet collision
   await assert.rejects(store.createGraph(owner, { ...graph, title: 'changed' }), /in use/);
   assert.equal((await store.findNode(viewer, biology, T1))?.id, T1);
   const stranger = randomUUID();
+  await assert.rejects(store.grant(owner, { graphId: biology, userId: stranger, role: 'viewer' }), /Unknown user/);
+  await assert.rejects(store.createGraph(stranger, { ...graph, graphId: randomUUID() }), /Unknown user/);
+  assert.equal((await app.get(Postgres).query('SELECT 1 FROM users WHERE user_id=$1', [stranger])).rowCount, 0);
   assert.equal(await store.findGraph(stranger, biology), undefined);
   await assert.rejects(store.renameNode(stranger, biology, T1, 'bad'), /denied/);
   await assert.rejects(store.grant(owner, { graphId: biology, userId: viewer, role: 'owner' }), /denied/);
@@ -139,6 +150,11 @@ test('roles, graph boundaries, retries, invalid edges and native facet collision
   assert.equal(await store.findNode(owner, other.graphId, T1), undefined);
   await assert.rejects(store.renameNode(owner, other.graphId, T1, 'bad'), /not found/);
   const edge = graph.edges[0];
+  const repeated = { ...graph, graphId: randomUUID(), nodes: graph.nodes.map(n => ({...n, label: 'separate'})) };
+  await store.createGraph(owner, repeated);
+  assert.equal((await store.findNode(owner, repeated.graphId, T1))?.title, 'separate');
+  assert.equal(await store.findNode(viewer, repeated.graphId, T1), undefined);
+  assert.equal((await store.findNode(viewer, biology, T1))?.title, 'changed');
   await assert.rejects(store.createGraph(owner, { ...other, edges: [edge] }), /endpoint/);
   await assert.rejects(store.createGraph(owner, { ...graph, graphId: randomUUID(),
     edges: [edge, { ...edge, edgeId: randomUUID() }] }), /Duplicate source/);
@@ -147,4 +163,34 @@ test('roles, graph boundaries, retries, invalid edges and native facet collision
   ] }] });
   const result = await query<{rows: {probe: unknown[]}[]}>('{rows(func: has(probe)){probe @facets {uid}}}');
   assert.equal(result.rows[0].probe.length, 1);
+});
+
+test('facet text, nested properties and distinct edge types survive graph reads and retries', async t => {
+  const app = await start(true, 0);
+  t.after(() => app.close());
+  const store = app.get(Storage);
+  const props = { code: '0001', date: '2020-12-01', escaped: '~2020', 'x.y': false,
+    count: 0, 'η': null, details: { values: [1, 'a'] } };
+  const data = { ...graph, graphId: randomUUID(), edges: graph.edges.map(e =>
+    ({ ...e, label: '2024-01-02', properties: props })) };
+  await store.createGraph(owner, data);
+  await store.createGraph(owner, { ...data, edges: data.edges.map(e =>
+    ({ ...e, properties: Object.fromEntries(Object.entries(props).reverse()) })) });
+  assert.deepEqual(ordered((await store.findGraph(owner, data.graphId))!), ordered(data));
+  assert.deepEqual((await store.findNode(owner, data.graphId, T1))?.links, [P1]);
+});
+
+test('concurrent creates preserve a single user root and one owner per graph', async t => {
+  const app = await start(true, 0);
+  t.after(() => app.close());
+  const store = app.get(Storage);
+  const creator = randomUUID();
+  await store.registerUser(creator);
+  const graphs = Array.from({ length: 4 }, () => ({ ...graph, graphId: randomUUID() }));
+  await Promise.all([...graphs, graphs[0]].map(g => store.createGraph(creator, g)));
+  const raw = await query(`query check($u: string) {
+    users(func: eq(kg.userId, $u)) { count(kg.access) }
+  }`, { $u: creator });
+  assert.deepEqual(raw, { users: [{ 'count(kg.access)': 4 }] });
+  for (const g of graphs) assert.equal(await store.role(creator, g.graphId), 'owner');
 });

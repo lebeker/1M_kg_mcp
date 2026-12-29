@@ -1,6 +1,6 @@
 import { biology, materials, P1, P3, T1, restricted, seed } from './testing/fixtures/graphs';
 import { Storage } from './storage/storage';
-import { randomUUID } from 'node:crypto';
+import { localCaller } from './config';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -66,9 +66,9 @@ test('one cached resource serves independent widget calls with validated binding
 
 test('a widget cannot access nodes outside the caller grants', async t => {
   const app = await start(true, 0, restricted);
-  await seed(app.get(Storage));
   const client = new Client({ name: 'restricted-test', version: '1' });
   t.after(async () => { await client.close(); await app.close(); });
+  await seed(app.get(Storage));
   await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', await app.getUrl())));
   const result = CallToolResultSchema.parse(await client.callTool({ name: 'createWidget', arguments: fixture }));
   const denied = await client.callTool({ name: 'displayWidget', arguments: {
@@ -83,8 +83,9 @@ test('private widget lookup is scoped to the owner in the shared catalog', async
   const app = await start(false, 0);
   t.after(() => app.close());
   const widgets = app.get(WidgetOperations);
-  const owner = { userId: randomUUID() };
+  const owner = localCaller;
+  await app.get(Storage).registerUser(restricted.userId);
   const { widgetId } = await widgets.create(owner, fixture);
   assert.equal((await widgets.get(owner, widgetId)).widgetId, widgetId);
-  await assert.rejects(widgets.get({ userId: randomUUID() }, widgetId), /Widget not found/);
+  await assert.rejects(widgets.get(restricted, widgetId), /Widget not found/);
 });

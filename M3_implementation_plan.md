@@ -25,7 +25,7 @@ Application IDs are stable UUIDs. Dgraph UIDs stay inside the adapter. An option
 | Edge | `edgeId`, `fromNodeId`, `toNodeId`, `type`, `label`, `direction`, `properties` | Native Dgraph relationship between nodes of the same graph. Map the type to a predicate and preserve the original label, direction, ID and metadata on the edge. |
 | Widget | `widgetId`, `ownerId`, `name`, `code`, `inputs`, `dependencies` | PostgreSQL `widgets`. A private component belongs to a user and can be reused across graphs. |
 
-A user can belong to many graphs. A graph can have many members. Dgraph commits the owner edge, graph root, nodes and typed relationships in one transaction. The request-scoped `Caller` identifies the acting user. Shared operations resolve the user's current role for the requested graph.
+A user can belong to many graphs. A graph can have many members. Dgraph commits the owner edge, graph root, nodes and typed relationships in one transaction. Local startup registers the fixed caller. Graph creation and grants require existing accounts. Dgraph checks the caller’s role in each scoped read and update.
 
 ### Model checks
 
@@ -41,7 +41,7 @@ Proposed paths are relative to the repository root. Keep the existing NestJS mod
 | `compose.yaml`, `.env.example` | Database services, local connection settings, volumes and health checks. |
 | `apps/backend/migrations/postgres/001_initial.sql` | Enable pgvector. Create tables, constraints and indexes. |
 | `apps/backend/migrations/dgraph/001_entities.dql` | Define graph roots, membership, application ID lookups and base predicates. |
-| `apps/backend/src/storage/migrate.ts` | Apply versioned changes to each store. Expose a root `pnpm db:migrate` command. |
+| `apps/backend/src/storage/migrate.ts` | Run PostgreSQL migrations and apply the Dgraph schema. Expose a root `pnpm db:migrate` command. |
 | `apps/web/src/main.tsx` | Accept real graph and node IDs and handle an empty installation. |
 | `docs/m3.md` | Record setup, schema decisions, restart checks and measurements. |
 

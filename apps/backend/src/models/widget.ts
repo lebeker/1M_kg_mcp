@@ -7,7 +7,7 @@ export const definition = z.object({
   name: z.string().trim().min(1),
   code: z.string().trim().min(1).max(64000),
   inputs: z.record(name, z.object({
-    nodeType: z.enum(['publication', 'topic']),
+    nodeType: z.string().trim().min(1),
     many: z.boolean(),
     description: z.string().trim().min(1),
   })).refine(inputs => Object.keys(inputs).length > 0),
