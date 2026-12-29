@@ -9,7 +9,6 @@ import { localCaller } from './config';
 import { lookup } from './client';
 import { Storage } from './storage/storage';
 import { Postgres } from './storage/postgres/client';
-import { Registry } from './storage/postgres/registry';
 import { query, request } from './storage/dgraph/client';
 import type { Graph } from './models/graph';
 import { WidgetOperations } from './operations/widgets';
@@ -19,7 +18,10 @@ const widget = JSON.parse(readFileSync(join(__dirname, '../../../examples/public
 const owner = localCaller.userId;
 const viewer = randomUUID(), editor = randomUUID();
 const graph: Graph = {
-  ...yeast, nodes: yeast.nodes.filter(n => n.nodeId === T1 || n.nodeId === P1),
+  ...yeast, properties: { ...yeast.properties, schema: 'kg/1', app: 'viewer' },
+  nodes: yeast.nodes.filter(n => n.nodeId === T1 || n.nodeId === P1).map(n => n.nodeId === T1
+    ? { ...n, properties: { ...n.properties, level: 2, size: 4, link: 'https://example.com', verified: false } }
+    : n),
   edges: [...yeast.edges, { ...yeast.edges[0], edgeId: randomUUID(), type: 'related to / η',
     direction: 'both', label: 'other', properties: { detail: { tags: ['a', 'b'] } } }],
 };
@@ -35,8 +37,10 @@ test('empty stack, persistent graph, roles, widget, interrupted creation and ful
   let closed = false;
   t.after(async () => { if (!closed) await first.close(); });
   const sql = first.get(Postgres);
-  for (const table of ['graphs', 'graph_members', 'widgets'])
-    assert.equal((await sql.query('SELECT * FROM ' + table)).rowCount, 0);
+  assert.equal((await sql.query('SELECT * FROM widgets')).rowCount, 0);
+  assert.deepEqual((await sql.query(
+    "SELECT to_regclass('graphs') AS graphs, to_regclass('graph_members') AS memberships"
+  )).rows, [{ graphs: null, memberships: null }]);
   assert.deepEqual(await query('{ roots(func: has(kg.graphId)) { uid } }'), { roots: [] });
   assert.equal((await sql.query("SELECT '[1,2]'::vector <-> '[4,6]'::vector AS d")).rows[0].d, 5);
   const store = first.get(Storage);
@@ -45,10 +49,34 @@ test('empty stack, persistent graph, roles, widget, interrupted creation and ful
   await store.grant(owner, { userId: editor, graphId: biology, role: 'editor' });
   const widgetId = await store.createWidget(owner, widget);
   const interrupted = { ...graph, graphId: randomUUID(), nodes: [], edges: [] };
-  const activation = t.mock.method(Registry.prototype, 'activate', async () => { throw Error('interrupted'); });
+  const send = globalThis.fetch;
+  const lostResponse = t.mock.method(globalThis, 'fetch', async (...args: Parameters<typeof fetch>) => {
+    const response = await send(...args);
+    await response.text();
+    throw Error('interrupted');
+  });
   await assert.rejects(store.createGraph(owner, interrupted), /interrupted/);
-  activation.mock.restore();
-  assert.equal(await store.findGraph(owner, interrupted.graphId), undefined);
+  lostResponse.mock.restore();
+  await store.createGraph(owner, interrupted);
+  assert.deepEqual(await store.findGraph(owner, interrupted.graphId), interrupted);
+  const raw = await query(`query check($u: string, $g: string) {
+    users(func: eq(kg.userId, $u)) {
+      dgraph.type
+      kg.access @filter(eq(kg.graphId, $g)) @facets(role) {
+        dgraph.type kg.title kg.schema
+        contents: ~kg.memberOf @filter(eq(kg.level, 2)) { dgraph.type kg.level kg.link kg.size }
+      }
+    }
+    misplaced(func: type(Node)) @filter(has(kg.title) OR has(kg.graphId)) { uid }
+    roots(func: type(Graph)) { count(uid) }
+  }`, { $u: owner, $g: biology });
+  assert.deepEqual(raw, {
+    users: [{ 'dgraph.type': ['User'], 'kg.access': [{
+      'dgraph.type': ['Graph'], 'kg.title': graph.title, 'kg.schema': 'kg/1', 'kg.access|role': 'owner',
+      contents: [{ 'dgraph.type': ['Node'], 'kg.level': 2, 'kg.link': 'https://example.com', 'kg.size': 4 }],
+    }] }],
+    misplaced: [], roots: [{ count: 2 }],
+  });
   await first.close();
   closed = true;
 
@@ -88,12 +116,19 @@ test('roles, graph boundaries, retries, invalid edges and native facet collision
   await assert.rejects(store.createGraph(viewer, graph), /in use/);
   await assert.rejects(store.createGraph(owner, { ...graph, title: 'changed' }), /in use/);
   assert.equal((await store.findNode(viewer, biology, T1))?.id, T1);
-  assert.equal(await store.findGraph(randomUUID(), biology), undefined);
+  const stranger = randomUUID();
+  assert.equal(await store.findGraph(stranger, biology), undefined);
+  await assert.rejects(store.renameNode(stranger, biology, T1, 'bad'), /denied/);
+  await assert.rejects(store.grant(owner, { graphId: biology, userId: viewer, role: 'owner' }), /denied/);
   await assert.rejects(store.renameNode(viewer, biology, T1, 'bad'), /denied/);
   await assert.rejects(store.grant(editor, { graphId: biology, userId: viewer, role: 'editor' }), /denied/);
   await assert.rejects(store.grant(owner, { graphId: biology, userId: owner, role: 'viewer' }), /demote/);
   await store.renameNode(editor, biology, T1, 'changed');
   assert.equal((await store.findNode(viewer, biology, T1))?.title, 'changed');
+  await store.grant(owner, { userId: editor, graphId: biology, role: 'viewer' });
+  assert.equal(await store.role(editor, biology), 'viewer');
+  await assert.rejects(store.renameNode(editor, biology, T1, 'bad'), /denied/);
+  assert.equal((await store.findNode(owner, biology, T1))?.title, 'changed');
   const other = { ...graph, graphId: randomUUID(), nodes: [], edges: [] };
   const offline = t.mock.method(globalThis, 'fetch', async () => { throw Error('offline'); });
   await assert.rejects(store.createGraph(owner, other), /offline/);

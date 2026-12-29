@@ -6,11 +6,11 @@
 
 | Store | Responsibility |
 | --- | --- |
-| PostgreSQL | User IDs, graph registry, ownership, access roles and private widgets |
-| Dgraph | Graph content, nodes, typed edges, properties and graph membership for graphs of every size |
+| PostgreSQL | Account IDs and private widgets |
+| Dgraph | User roots, graphs, access roles, nodes, typed edges and properties for graphs of every size |
 | pgvector | Enable and verify the PostgreSQL extension in M3. Build semantic search in M5. |
 
-Add Docker Compose with pinned versions, persistent volumes, health checks and example configuration. Use one Dgraph deployment with Enterprise features disabled. Provide repeatable PostgreSQL migrations and Dgraph schema updates. Fail clearly if storage is unavailable.
+Add Docker Compose with pinned versions, persistent volumes, health checks and example configuration. Use one Dgraph deployment without dependencies on Enterprise features. Provide repeatable PostgreSQL migrations and Dgraph schema updates. Fail clearly if storage is unavailable.
 
 ## 2. Entities and ownership
 
@@ -18,14 +18,14 @@ Application IDs are stable UUIDs. Dgraph UIDs stay inside the adapter. An option
 
 | Entity | Core fields | Meaning and storage |
 | --- | --- | --- |
-| User | `userId` | PostgreSQL `users`. The fixed local caller maps to one stable user across restarts. |
-| Graph | `graphId`, `state`, `title`, `description`, `properties` | PostgreSQL `graphs` owns the ID and lifecycle state. A Dgraph graph root with the same ID owns the title, description, properties and node membership. |
-| GraphMember | `graphId`, `userId`, `role` | PostgreSQL `graph_members`. One role per user and graph. Exactly one owner per active graph. Other members are editors or viewers. |
+| User | `userId` | PostgreSQL `users` owns the account. The Dgraph user root holds its UUID and access edges. |
+| Graph | `graphId`, `title`, `description`, `properties` | One Dgraph Graph root owns its UUID, title, description and properties. Nodes point to it via `kg.memberOf`. |
+| GraphMember | `graphId`, `userId`, `role` | Dgraph User → Graph via `kg.access` with a role facet. Exactly one owner per graph. Other members are editors or viewers. |
 | Node | `nodeId`, `externalId?`, `kind`, `label`, `description?`, `properties` | Dgraph node. Its membership link points to one graph root in M3. The graph ID scopes access independently of node identity. |
 | Edge | `edgeId`, `fromNodeId`, `toNodeId`, `type`, `label`, `direction`, `properties` | Native Dgraph relationship between nodes of the same graph. Map the type to a predicate and preserve the original label, direction, ID and metadata on the edge. |
 | Widget | `widgetId`, `ownerId`, `name`, `code`, `inputs`, `dependencies` | PostgreSQL `widgets`. A private component belongs to a user and can be reused across graphs. |
 
-A user can belong to many graphs. A graph can have many members. Graph creation records the owner in `graph_members` in the same PostgreSQL transaction as the registry entry. The request-scoped `Caller` identifies the acting user. Shared operations resolve the user's current role for the requested graph.
+A user can belong to many graphs. A graph can have many members. Dgraph commits the owner edge, graph root, nodes and typed relationships in one transaction. The request-scoped `Caller` identifies the acting user. Shared operations resolve the user's current role for the requested graph.
 
 ### Model checks
 
@@ -40,7 +40,7 @@ Proposed paths are relative to the repository root. Keep the existing NestJS mod
 | --- | --- |
 | `compose.yaml`, `.env.example` | Database services, local connection settings, volumes and health checks. |
 | `apps/backend/migrations/postgres/001_initial.sql` | Enable pgvector. Create tables, constraints and indexes. |
-| `apps/backend/migrations/dgraph/001_initial.dql` | Define graph roots, membership, application ID lookups and base predicates. |
+| `apps/backend/migrations/dgraph/001_entities.dql` | Define graph roots, membership, application ID lookups and base predicates. |
 | `apps/backend/src/storage/migrate.ts` | Apply versioned changes to each store. Expose a root `pnpm db:migrate` command. |
 | `apps/web/src/main.tsx` | Accept real graph and node IDs and handle an empty installation. |
 | `docs/m3.md` | Record setup, schema decisions, restart checks and measurements. |
@@ -50,13 +50,13 @@ Proposed paths are relative to the repository root. Keep the existing NestJS mod
 | Path | Responsibility |
 | --- | --- |
 | `models/user.ts`, `models/caller.ts` | Persisted user identity and request caller. |
-| `models/graph.ts`, `models/graph-member.ts` | Graph metadata, lifecycle and roles. |
+| `models/graph.ts`, `models/graph-member.ts` | Graph metadata and roles. |
 | `models/node.ts`, `models/edge.ts`, `models/widget.ts` | Node, edge and widget types and validation. |
 | `storage/storage.ts`, `storage/storage.module.ts` | Extend the contract and replace the runtime `MemoryStorage` binding with `PersistentStorage`. |
-| `storage/persistent.storage.ts` | Coordinate graph creation, visibility, retries and recovery across stores. |
-| `storage/postgres/client.ts`, `storage/postgres/registry.ts`, `storage/postgres/widgets.ts` | Connection pool, transactions, users, graphs, memberships and widgets. |
-| `storage/dgraph/client.ts`, `storage/dgraph/graph.ts`, `storage/dgraph/predicates.ts` | Client lifecycle, scoped reads and writes, typed edges and predicate mapping. |
-| `operations/access.ts`, `operations/graph.ts`, `operations/widgets.ts`, `operations/binding.ts` | Enforce roles and ownership, load graph data and preserve explicit widget bindings. Register providers in `operations/operations.module.ts`. |
+| `storage/persistent.storage.ts` | Dispatch graph operations to Dgraph and account and widget operations to PostgreSQL. |
+| `storage/postgres/client.ts`, `storage/postgres/users.ts`, `storage/postgres/widgets.ts` | Connection pool, transactions, users and widgets. |
+| `storage/dgraph/client.ts`, `storage/dgraph/graph.ts`, `storage/dgraph/predicates.ts`, `storage/dgraph/access.ts`, `storage/dgraph/properties.ts` | Client lifecycle, scoped reads and writes, typed edges and predicate mapping. |
+| `operations/graph.ts`, `operations/widgets.ts`, `operations/binding.ts` | Enforce roles and ownership, load graph data and preserve explicit widget bindings. Register providers in `operations/operations.module.ts`. |
 | `config.ts`, `main.ts`, `client.ts` | Database configuration, local caller setup and explicit CLI lookup arguments. |
 | `testing/fixtures/`, `testing/database.ts` | Test data and isolated database setup. Remove `storage/memory.storage.ts` from runtime. |
 | `storage.test.ts`, `lookup.test.ts`, `widgets.test.ts` | Storage acceptance checks and M1/M2 regressions. |
@@ -64,9 +64,9 @@ Proposed paths are relative to the repository root. Keep the existing NestJS mod
 ## 4. Connect the backend
 
 - Extend the existing storage contract to persist and retrieve a graph with its nodes and edges. Persist widget code, inputs, dependencies and owner.
-- Keep the fixed local identity. Replace hardcoded grants with PostgreSQL membership records. Owners manage access, editors can modify content and viewers can read.
+- Keep the fixed local identity. Replace hardcoded grants with Dgraph access edges. Owners manage access, editors can modify content and viewers can read.
 - Check the caller and graph scope in shared operations. Constrain every traversal to the authorized graph. Test that knowing another graph’s node ID grants no access.
-- Use transactions within each database. Keep a new graph hidden until both stores confirm creation. Make retries safe and recover interrupted writes after restart.
+- Use a single Dgraph upsert for graph creation. Retry the same payload safely after a lost response.
 - Remove runtime fixtures, in-memory fallback and hardcoded graph IDs from the backend, CLI and web page. Keep M1 lookup and M2 widget display working with persisted data.
 
 ## 5. Verify and document

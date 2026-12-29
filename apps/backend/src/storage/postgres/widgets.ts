@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { definition, Widget, WidgetDefinition } from '../../models/widget';
 import { Postgres } from './client';
-import { ensureUser } from './registry';
+import { ensureUser } from './users';
 
 export async function createWidget(db: Postgres, owner: string, data: WidgetDefinition) {
   const { name, code, inputs, dependencies } = definition.parse(data);

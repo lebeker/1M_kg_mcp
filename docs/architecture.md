@@ -25,8 +25,8 @@ the HTML wrapper. One NestJS storage provider implements the asynchronous
 
 ## Persistent storage
 
-PostgreSQL owns users, graph lifecycle, memberships and private widgets.
-Dgraph owns the contents of every graph. The backend checks the user's
-role in PostgreSQL before querying the corresponding Dgraph root.
-pgvector is installed for M5. See [M3](m3.md) for the schema, recovery
+PostgreSQL owns accounts and private widgets. Dgraph owns graph roots,
+memberships and content. Dgraph binds the requested graph through the
+caller's access edge and checks its role in the same query or mutation.
+pgvector is installed for M5. See [M3](m3.md) for the schema, retry
 protocol, measurements and proposed reference model.
