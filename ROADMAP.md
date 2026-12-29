@@ -1,7 +1,9 @@
 # MCP implementation roadmap
 
 **Stage 1 complete.** [M1](README.md#run-locally) and [M2](docs/m2.md) passed.
-See [M3 implementation and verification](docs/m3.md) for persistent storage.
+
+**M3 complete.** [Persistent storage and CRUD](docs/m3.md) passed verification
+and merged in [PR #3](https://github.com/lebeker/1M_kg_mcp/pull/3). M4 is next.
 
 Each stage ends with a working result that the next stage can build on.
 
@@ -48,7 +50,7 @@ Keep the fixed test identity for local development through M7. Enforce
 permissions in shared operations from the first write. The agent must be
 able to populate an empty database before we evaluate discovery.
 
-### M3 · Persist and manage graph data · requires M1 and M2
+### M3 · Persist and manage graph data · complete
 
 - Implement [persistent storage](docs/architecture.md), schemas and local setup.
   Dgraph owns graphs, membership and typed relationships. PostgreSQL owns
