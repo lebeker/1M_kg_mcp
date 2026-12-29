@@ -17,6 +17,15 @@ Graphs can stand alone or reference each other. Support sharing a selected
 fragment and cloning a fragment into an independently editable graph.
 [Discovery](./discovery.md) must respect access to each fragment.
 
+## Existing client and product boundary
+
+The [KG skill](./skill-integration.md) is the existing local product client.
+The service extends its graph and application workflow rather than replacing
+its semantics. Application discovery must carry agent capability declarations
+as well as graph conventions; application identifiers and browser dependencies
+are not interchangeable with them. See the pinned client contracts and
+compatibility checks in that design note.
+
 ## Backend responsibilities
 
 Web and MCP call shared operations for permissions and input binding.

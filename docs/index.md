@@ -11,6 +11,7 @@ tracks delivery stages. Deferred ideas stay with their design notes.
 - [Discovery and input binding](./discovery.md) — How tools match data to widgets in both directions.
 - [Templates](./templates.md) — How full applications use graphs in a browser tab.
 - [Platform architecture](./architecture.md) — Application boundaries, graph operations and persistent storage.
+- [KG skill integration and compatibility](./skill-integration.md) — Existing client, application capabilities and compatibility checks.
 - [Authentication and authorization](./authentication.md) — Web sign-in, account linking and MCP client access.
 - [MCP proof of concept](./poc.md) — Test graph discovery, widget delivery and browser application launch.
 - [M2 widget delivery](./m2.md) — Repeat the local host checks and review results.

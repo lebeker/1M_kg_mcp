@@ -25,3 +25,12 @@ to publish templates for reuse.
 
 Cloud templates stay on the service. The KG skill can use graph tools for
 remote changes. A template editing API is outside the POC.
+
+## Application declaration and agent capabilities
+
+A complete application has domain-facing conventions and may require or
+recommend additional skills, plugins and tools. Expose that declaration to
+the agent when selecting or launching the application. Do not conflate these
+capabilities with the browser JS dependencies accepted by `createTemplate`.
+The existing local app declaration and the open question of skill delivery
+are described in [KG skill integration](./skill-integration.md#additional-agent-capabilities).
