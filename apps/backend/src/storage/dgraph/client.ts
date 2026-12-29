@@ -3,9 +3,9 @@ import { dgraph } from '../../config';
 
 class Aborted extends Error {}
 
-async function post<T>(path: string, body: object) {
+async function post<T>(path: string, body: object, signal = AbortSignal.timeout(30000)) {
   const response = await fetch(dgraph() + path, {
-    method: 'POST', signal: AbortSignal.timeout(30000),
+    method: 'POST', signal,
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
   });
   const result = await response.json();
@@ -39,12 +39,12 @@ export function query<T>(query: string, variables: Record<string, string> = {}) 
 export function transaction<T>(work: (tx: {
   read<R>(query: string, variables: Record<string, string>): Promise<R>;
   commit(mutation: { set?: object[]; delete?: object[] }): Promise<void>;
-}) => Promise<T>) {
+}) => Promise<T>, deadline?: AbortSignal) {
   return retry(async () => {
     let timestamp: number | undefined;
     return work({
       async read<R>(query: string, variables: Record<string, string>) {
-        const result = await post<R>(timestamp ? '/query?startTs=' + timestamp : '/query', { query, variables });
+        const result = await post<R>(timestamp ? '/query?startTs=' + timestamp : '/query', { query, variables }, deadline);
         if (!result.timestamp || (timestamp && timestamp !== result.timestamp))
           throw new Error('Invalid Dgraph transaction timestamp');
         timestamp = result.timestamp;

@@ -70,7 +70,7 @@ relationships. Keep synthetic fixtures confined to tests.
 ### M4 · Expose graph operations and exchange data · requires M3
 
 - Expose M3 operations through shared services, MCP tools and HTTP routes.
-  List accessible graphs, inspect nodes and traverse bounded neighborhoods.
+  List accessible graphs, inspect nodes and page through neighborhoods with optional depth.
   Both transports use the same permissions, validation and error semantics.
 - Add batch operations and `kg/1` import and export. Keep UUIDs and normalize
   other IDs once on import. Rewrite references across the document and

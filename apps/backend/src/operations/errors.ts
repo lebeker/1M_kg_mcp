@@ -7,6 +7,10 @@ export function failure(error: unknown) {
   if (error instanceof RecordErrors) return { status: 400, message: 'Invalid records', issues: error.issues };
   if (error instanceof Error) {
     const { message } = error;
+    if (error.name === 'TimeoutError') return { status: 504, message: 'Database request timed out' };
+    if (message === 'Too many concurrent traversals') return { status: 429, message };
+    if (message === 'Invalid cursor') return { status: 400, message };
+    if (message === 'Graph changed, restart pagination') return { status: 409, message };
     if (message === 'Access denied') return { status: 403, message };
     if (/^(Graph|Node|Edge|Widget) not found$/.test(message)) return { status: 404, message };
     if (message === 'Invalid edge endpoint') return { status: 400, message };

@@ -59,14 +59,14 @@ test('populate an empty store via MCP, edit via HTTP, traverse and exchange kg/1
   assert.equal((await http(path)).nodes.length, 2);
   await http(path + '/batch', 'POST', { nodes: nodes.slice(2), edges: [next] }, 201);
   await http(path + `/nodes/${gene}`, 'PUT', { ...nodes[1], label: 'Updated' });
-  const neighborhood = await http(path + `/nodes/${paper}/neighborhood`);
+  const neighborhood = await http(path + `/nodes/${paper}/neighborhood?depth=1`);
   assert.equal(neighborhood.nodes.length, 2);
   assert.ok(neighborhood.nodes.some((n: { label: string }) => n.label === 'Updated'));
   assert.deepEqual(neighborhood.edges, [next]);
   const full = await call('getNeighborhood', { graphId, id: paper, depth: 2 });
   assert.equal((full.nodes as unknown[]).length, 3);
-  assert.equal((await call('getNeighborhood', { graphId, id: gene, limit: 1 })).truncated, true);
-  await http(path + `/nodes/${gene}/neighborhood?depth=4`, 'GET', undefined, 400);
+  assert.ok((await call('getNeighborhood', { graphId, id: gene, pageSize: 1 })).nextCursor);
+  await http(path + `/nodes/${gene}/neighborhood?depth=-1`, 'GET', undefined, 400);
   const doc = await call('exportGraph', { graphId });
   const invalidDate = { ...doc, meta: { schema: 'kg/1', title: 'Bad date', when: { $date: '2023-02-29' } } };
   const error = await http('/import', 'POST', invalidDate, 400);

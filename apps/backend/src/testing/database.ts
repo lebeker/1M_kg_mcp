@@ -30,6 +30,7 @@ if (require.main === module) {
       .map(name => join(output, name.replace(/\.ts$/, '.js')));
     if (tests.length) run('--test', ...tests);
     if (process.argv.includes('--bench')) run(join(output, 'testing/bench.js'));
+    if (process.argv.includes('--bench-neighborhood')) run(join(output, 'testing/neighborhood-bench.js'));
   } finally {
     compose('down', '-v', '--timeout', '5');
   }

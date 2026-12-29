@@ -4,7 +4,8 @@ import { z } from 'zod';
 import { document, fromDocument, toDocument } from '../models/exchange';
 import { graphDetails } from '../models/graph';
 import { records } from '../models/records';
-import { graph, item } from '../models/selection';
+import { neighborhoodRequest, type NeighborhoodRequest } from '../models/neighborhood';
+import { graph } from '../models/selection';
 import type { User } from '../models/user';
 import { Graphs } from '../storage/dgraph/graphs';
 import { required } from './errors';
@@ -21,6 +22,21 @@ export class GraphOperations {
 
   private async load(caller: User, id: string) {
     return required(await this.graphs.find(caller.userId, id), 'Graph');
+  }
+
+  private readonly active = new Map<string, number>();
+
+  private async neighborhood({ userId }: User, request: NeighborhoodRequest) {
+    const count = this.active.get(userId) ?? 0;
+    if (count >= 2) throw new Error('Too many concurrent traversals');
+    this.active.set(userId, count + 1);
+    try {
+      return required(await this.graphs.neighborhood(userId, request), 'Node');
+    } finally {
+      const remaining = this.active.get(userId)! - 1;
+      if (remaining) this.active.set(userId, remaining);
+      else this.active.delete(userId);
+    }
   }
 
   readonly operations = {
@@ -40,11 +56,9 @@ export class GraphOperations {
       await this.graphs.delete(caller.userId, graphId);
       return { graphId };
     }),
-    getNeighborhood: operation(item.extend({
-      depth: z.int().min(0).max(3).default(1), limit: z.int().min(1).max(100).default(50),
-    }), 'Follow both endpoints up to three hops. Limit includes the seed.', true,
-    async (caller, { graphId, id, depth, limit }) =>
-      required(await this.graphs.neighborhood(caller.userId, graphId, id, depth, limit), 'Node')),
+    getNeighborhood: operation(neighborhoodRequest,
+      'Follow both directions. Omit depth for the connected component, or use 0 for the seed. Pass nextCursor as cursor until null.',
+      true, (caller, request) => this.neighborhood(caller, request)),
     addBatch: operation(graph.extend(records.shape), 'Atomically append nodes and edges to one graph.', false,
       async (caller, { graphId, nodes, edges }) => {
         await this.graphs.append(caller.userId, graphId, { nodes, edges });

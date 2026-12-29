@@ -52,10 +52,9 @@ export class WebController {
 
   @Get('graphs/:graphId/nodes/:id/neighborhood')
   neighborhood(@Param() params: BodyData, @Query() query: Record<string, string>) {
-    const { depth, limit } = query;
-    return this.run('getNeighborhood', { ...params,
-      depth: depth === undefined ? undefined : Number(depth),
-      limit: limit === undefined ? undefined : Number(limit) });
+    const numeric = (value: string) => typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+    return this.run('getNeighborhood', { ...query, ...params,
+      depth: numeric(query.depth), pageSize: numeric(query.pageSize) });
   }
 
   @Post('graphs/:graphId/nodes')

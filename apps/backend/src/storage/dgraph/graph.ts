@@ -71,13 +71,13 @@ export async function insertGraph(userId: string, graph: Graph) {
   if (previous && previous.hash !== hash) throw new Error('Graph ID already in use');
 }
 
-type Row = Omit<NodeRecord, 'properties'> & Record<string, unknown>;
+export type Row = Omit<NodeRecord, 'properties'> & Record<string, unknown>;
 type Root = Pick<Graph, 'title'|'description'> & Record<string, unknown>;
 export type Target = {nodeId: string} & Record<string, string>;
 
-export function decodeEdge(nodeId: string, type: string, target: Target, reverse = false): Edge {
-  const key = (reverse ? '~' : '') + predicate(type);
-  return { fromNodeId: reverse ? target.nodeId : nodeId, toNodeId: reverse ? nodeId : target.nodeId, type,
+export function decodeEdge(fromNodeId: string, type: string, target: Target): Edge {
+  const key = predicate(type);
+  return { fromNodeId, toNodeId: target.nodeId, type,
     edgeId: target[key + '|edgeId'], label: readText(target[key + '|label']),
     direction: target[key + '|direction'] as Edge['direction'], properties: edgeProperties(key, target) };
 }
@@ -139,7 +139,7 @@ export async function readGraph(userId: string, graphId: string): Promise<Graph 
   });
 }
 
-function decodeNode(row: Row): NodeRecord {
+export function decodeNode(row: Row): NodeRecord {
   const { nodeId, label, kind, description } = row;
   return { nodeId, label, kind,
     ...(description !== undefined && { description }), properties: decode(row, nodeFields) };
@@ -167,53 +167,4 @@ export async function listGraphs(userId: string) {
       }
     }`, { $user: uuid.parse(userId) });
   return users[0]?.graphs ?? [];
-}
-
-// Breadth first, following both stored endpoints. Keep every hop on one snapshot.
-// Apply the global limits between hops to avoid expanding discarded branches.
-export function neighborhood(userId: string, graphId: string, id: string, depth: number, limit: number) {
-  return scoped(userId, graphId, 'read', async ({ types = [] }, read) => {
-    const ids = new Set([uuid.parse(id)]);
-    const edges = new Map<string, Edge>();
-    let frontier = [id];
-    let truncated = false;
-    const edgeLimit = limit * 4;
-    const links = types.flatMap(type => [false, true].map(reverse => ({
-      type, reverse, key: (reverse ? '~' : '') + predicate(type),
-    })));
-    const fields = links.map(({ key }) =>
-      `${key}(first: ${limit + 1}) @filter(uid_in(kg.memberOf, uid(g))) @facets { nodeId: kg.nodeId }`);
-    for (let hop = 0; hop < depth && frontier.length && links.length; hop++) {
-      const { rows } = await read<{ rows: Row[] }>(`
-        rows(func: eq(kg.nodeId, ${JSON.stringify(frontier)})) @filter(uid_in(kg.memberOf, uid(g))) {
-          nodeId: kg.nodeId
-          ${fields.join('\n')}
-        }`);
-      frontier = [];
-      for (const row of rows) {
-        for (const { type, reverse, key } of links) {
-          for (const target of (row[key] as Target[] ?? [])) {
-            const edge = decodeEdge(row.nodeId, type, target, reverse);
-            if (edges.has(edge.edgeId)) continue;
-            const next = target.nodeId;
-            if (edges.size >= edgeLimit || (!ids.has(next) && ids.size >= limit)) {
-              truncated = true;
-              continue;
-            }
-            edges.set(edge.edgeId, edge);
-            if (!ids.has(next)) {
-              ids.add(next);
-              frontier.push(next);
-            }
-          }
-        }
-      }
-    }
-    const { rows } = await read<{ rows: Row[] }>(`
-      rows(func: eq(kg.nodeId, ${JSON.stringify([...ids])})) @filter(uid_in(kg.memberOf, uid(g))) {
-        nodeId: kg.nodeId kind: kg.kind label: kg.label description: kg.description ${selection(nodeFields)}
-      }`);
-    if (!rows.length) return;
-    return { graphId, nodes: rows.map(decodeNode), edges: [...edges.values()], truncated };
-  });
 }
