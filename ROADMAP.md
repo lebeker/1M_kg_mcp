@@ -73,8 +73,9 @@ relationships. Keep synthetic fixtures confined to tests.
   List accessible graphs, inspect nodes and page through neighborhoods with optional depth.
   Both transports use the same permissions, validation and error semantics.
 - Add batch operations and `kg/1` import and export. Keep UUIDs and normalize
-  other IDs once on import. Rewrite references across the document and
-  preserve edge direction. Report invalid references by record.
+  other IDs once on import. Resolve [references](docs/m4.md#import-identifiers)
+  across the document while preserving literal values and edge direction.
+  Report invalid references by record.
   Define the commit boundary of each batch.
 
 **Exit** — An agent populates an empty database through MCP. The web API

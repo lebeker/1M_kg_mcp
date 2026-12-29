@@ -170,28 +170,58 @@ test('individual writes across transports, including a graph with no relationshi
   await api('/widgets/' + widgetId, 'GET', undefined, 404);
 });
 
+test('first export preserves local app and capability names that match IDs', async t => {
+  const { call, base } = await connect(t);
+  const document = {
+    meta: { schema: 'kg/1', title: 'Smoke', app: 'viewer', requires: { tools: ['viewer'] },
+      recommends: { skills: ['viewer'] }, colors: { tool: '#445566' } },
+    nodes: [
+      { id: 'viewer', kind: 'tool', label: 'Viewer', details: ['viewer', { name: 'viewer' }] },
+      { id: 'other', kind: 'tool', label: 'Other', parent: 'viewer' },
+    ],
+    edges: [{ id: 'viewer', from: 'viewer', to: 'other', label: 'uses', name: 'viewer' }],
+  };
+  const result = await call('importGraph', { document });
+  const response = await fetch(base + '/api/graphs/' + result.graphId + '/export');
+  assert.equal(response.status, 200);
+  const output = await response.json();
+  assert.deepEqual(output.meta, document.meta);
+  const [edge] = output.edges;
+  assert.match(edge.from, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
+  assert.notEqual(edge.id, edge.from);
+  assert.equal(edge.name, document.edges[0].name);
+  assert.deepEqual(output.nodes.find((n: { id: string }) => n.id === edge.from), { ...document.nodes[0], id: edge.from });
+  assert.deepEqual(output.nodes.find((n: { id: string }) => n.id === edge.to), { ...document.nodes[1], id: edge.to, parent: edge.from });
+  await call('deleteGraph', result);
+});
+
 test('import normalizes IDs once and resolves references across the entire graph', async t => {
   const { call, base } = await connect(t);
   const fixed = randomUUID(), edgeId = randomUUID();
   const original = 'node / "α"', target = '2024-02-29', link = 'ref';
+  const node = (id: string) => ({ $kgRef: { node: id } });
+  const edge = (id: string) => ({ $kgRef: { edge: id } });
   const date = { $date: target };
   const doc = {
-    meta: { schema: 'kg/1', title: original, root: original, route: [link, { next: target }], date },
+    meta: { schema: 'kg/1', title: original, root: node(original), route: [edge(link), { next: node(target) }], date },
     nodes: [
-      { id: original, label: original, kind: 'source', desc: target, refs: [target, link, fixed, original] },
-      { id: target, label: 'Target', kind: 'target', text: 'see ' + original, $kgProperties: { id: link } },
-      { id: fixed, label: 'Existing', kind: 'item', nested: { path: [[original], link] } },
+      { id: original, label: original, kind: 'source', desc: target, refs: [node(target), edge(link), node(fixed), node(original)] },
+      { id: target, label: 'Target', kind: 'target', text: 'see ' + original, $kgProperties: { id: edge(link) } },
+      { id: fixed, label: 'Existing', kind: 'item', nested: { path: [[node(original)], edge(link)] } },
     ],
     edges: [
-      { id: link, from: original, to: target, label: 'connects', dir: 'both', other: edgeId, date },
-      { id: edgeId, from: target, to: original, label: 'returns', dir: 'out', via: { node: fixed, edge: link } },
-      { from: original, to: original, label: 'self', related: [target, link] },
+      { id: link, from: original, to: target, label: 'connects', dir: 'both', other: edge(edgeId), date },
+      { id: edgeId, from: target, to: original, label: 'returns', dir: 'out', via: { node: node(fixed), edge: edge(link) } },
+      { from: original, to: original, label: 'self', related: [node(target), edge(link)] },
     ],
   };
   const rejected = [
     { ...doc, nodes: [...doc.nodes, doc.nodes[0]] },
     { ...doc, edges: [...doc.edges, doc.edges[0]] },
-    { ...doc, edges: [{ ...doc.edges[0], id: original }] },
+    { ...doc, nodes: [{ ...doc.nodes[0], parent: link }, ...doc.nodes.slice(1)] },
+    { ...doc, meta: { ...doc.meta, root: { $kgRef: { node: original, edge: link } } } },
+    { ...doc, meta: { ...doc.meta, root: node(link) } },
+    { ...doc, meta: { ...doc.meta, root: edge(original) } },
   ];
   for (const document of rejected) {
     assert.equal((await call('importGraph', { document }, true)).status, 400);
@@ -205,13 +235,13 @@ test('import normalizes IDs once and resolves references across the entire graph
   assert.equal(new Set([a, b, e, fixed, edgeId, byLabel('self').id]).size, 6);
   assert.equal(byLabel('Existing').id, fixed);
   assert.equal(byLabel('returns').id, edgeId);
-  assert.deepEqual(output.meta, { ...doc.meta, root: a, route: [e, { next: b }] });
-  assert.deepEqual(byLabel(original), { ...doc.nodes[0], id: a, refs: [b, e, fixed, a] });
-  assert.deepEqual(byLabel('Target'), { ...doc.nodes[1], id: b, $kgProperties: { id: e } });
-  assert.deepEqual(byLabel('Existing').nested, { path: [[a], e] });
+  assert.deepEqual(output.meta, { ...doc.meta, root: node(a), route: [edge(e), { next: node(b) }] });
+  assert.deepEqual(byLabel(original), { ...doc.nodes[0], id: a, refs: [node(b), edge(e), node(fixed), node(a)] });
+  assert.deepEqual(byLabel('Target'), { ...doc.nodes[1], id: b, $kgProperties: { id: edge(e) } });
+  assert.deepEqual(byLabel('Existing').nested, { path: [[node(a)], edge(e)] });
   assert.deepEqual(byLabel('connects'), { ...doc.edges[0], id: e, from: a, to: b, type: 'connects' });
-  assert.deepEqual(byLabel('returns').via, { node: fixed, edge: e });
-  assert.deepEqual(byLabel('self'), { id: byLabel('self').id, from: a, to: a, label: 'self', type: 'self', related: [b, e] });
+  assert.deepEqual(byLabel('returns').via, { node: node(fixed), edge: edge(e) });
+  assert.deepEqual(byLabel('self'), { id: byLabel('self').id, from: a, to: a, label: 'self', type: 'self', related: [node(b), edge(e)] });
   assert.equal((await fetch(path + '/nodes/not-a-uuid')).status, 400);
   const copy = await call('importGraph', { document: output });
   const exported = await call('exportGraph', copy);

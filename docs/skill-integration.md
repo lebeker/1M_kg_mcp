@@ -94,8 +94,9 @@ document's semantics, not just to a subsequent export.
 
 Generic custom-property strings are not necessarily references merely
 because their contents match an ID. Any scheme for remapping embedded
-references must distinguish them from literal values; its exact
-representation is still open. Keep divergent-copy reconciliation separate.
+references must distinguish them from literal values. The
+[M4 exchange guide](./m4.md#import-identifiers) describes the service's
+explicit tags for custom references. Keep divergent-copy reconciliation separate.
 
 ## Review checklist
 
