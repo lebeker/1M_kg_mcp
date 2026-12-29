@@ -1,7 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { Graph, validateGraph } from '../../models/graph';
+import { append } from './batch';
 import { Users } from '../postgres/users';
-import { insertGraph, readGraph } from './graph';
+import { insertGraph, listGraphs, neighborhood, readGraph } from './graph';
 import { updateGraph, deleteGraph } from './edit';
 
 @Injectable()
@@ -14,6 +15,9 @@ export class Graphs {
     await insertGraph(userId, graph);
   }
 
+  list = listGraphs;
+  neighborhood = neighborhood;
+  append = append;
   find = readGraph;
   update = updateGraph;
   delete = deleteGraph;

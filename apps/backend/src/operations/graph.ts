@@ -13,7 +13,7 @@ export class GraphOperations {
     return ids.map(id => {
       const row = rows.get(id);
       if (!row) throw new LookupError('Node not found');
-      return { graphId, id, type: row.kind, title: row.label,
+      return { ...row, graphId, id, type: row.kind, title: row.label,
         summary: row.description ?? '', links: row.links };
     });
   }

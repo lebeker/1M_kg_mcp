@@ -1,13 +1,13 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { User } from '../../models/user';
-import type { GraphOperations } from '../../operations/graph';
+import type { Actions } from '../../operations/actions';
 import type { WidgetOperations } from '../../operations/widgets';
-import { registerGraphTools } from './graph';
+import { registerActions } from './graph';
 import { registerWidgetTools } from './widgets';
 
 export function registerTools(
-  server: McpServer, caller: User, graph: GraphOperations, widgets: WidgetOperations,
+  server: McpServer, caller: User, actions: Actions, widgets: WidgetOperations,
 ) {
-  registerGraphTools(server, caller, graph);
+  registerActions(server, caller, actions);
   registerWidgetTools(server, caller, widgets);
 }

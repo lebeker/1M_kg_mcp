@@ -15,3 +15,4 @@ tracks delivery stages. Deferred ideas stay with their design notes.
 - [MCP proof of concept](./poc.md) — Test graph discovery, widget delivery and browser application launch.
 - [M2 widget delivery](./m2.md) — Repeat the local host checks and review results.
 - [M3 persistent storage](./m3.md) — Run the databases and repeat the restart test.
+- [M4 graph operations and exchange](./m4.md) — Use MCP and HTTP to edit, traverse and exchange graphs.

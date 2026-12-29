@@ -27,13 +27,12 @@ pnpm start
 ```
 
 Run `pnpm web` separately and open http://127.0.0.1:5186. Enter a graph UUID
-and a node UUID, or use `pnpm lookup <graphId> <nodeId>` through MCP.
+and a graph-local node ID, or use `pnpm lookup <graphId> <nodeId>` through MCP.
 Use `pnpm mcp` in place of `pnpm start` for MCP alone on port 41731.
 
 **Local use only.** All clients share the fixed local identity. The database
-starts empty. M3 manages graph data through internal repositories.
-[The restart test](apps/backend/src/storage.test.ts) exercises that contract
-in an isolated stack. M4 exposes editing and import through MCP and HTTP.
+starts empty. Use [M4 graph operations and exchange](docs/m4.md) to create,
+edit, traverse, import and export graphs through MCP or HTTP.
 M5 adds the search service and discovery web app.
 
 See [M3 setup and measurements](docs/m3.md) and the historical

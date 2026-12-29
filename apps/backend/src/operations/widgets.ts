@@ -19,6 +19,16 @@ export class WidgetOperations {
     return widget;
   }
 
+  async update(caller: User, widgetId: string, data: WidgetDefinition) {
+    await this.widgets.update(caller.userId, widgetId, data);
+    return { widgetId };
+  }
+
+  async delete(caller: User, widgetId: string) {
+    await this.widgets.delete(caller.userId, widgetId);
+    return { widgetId };
+  }
+
   async resolve(caller: User, request: DisplayRequest) {
     const { widgetId, inputs, dependencies, code } = await this.get(caller, request.widgetId);
     const props = await bindInputs(this.graph, caller, inputs, request);

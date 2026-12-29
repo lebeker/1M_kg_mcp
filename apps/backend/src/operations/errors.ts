@@ -1,0 +1,16 @@
+import { z } from 'zod';
+import { RecordErrors } from '../models/records';
+
+export function failure(error: unknown) {
+  if (error instanceof z.ZodError) return { status: 400, message: 'Invalid input',
+    issues: error.issues.map(i => ({ path: i.path.join('.'), message: i.message })) };
+  if (error instanceof RecordErrors) return { status: 400, message: 'Invalid records', issues: error.issues };
+  if (error instanceof Error) {
+    const { message } = error;
+    if (message === 'Access denied') return { status: 403, message };
+    if (/^(Graph|Node|Edge|Widget) not found$/.test(message)) return { status: 404, message };
+    if (message === 'Invalid edge endpoint') return { status: 400, message };
+    if (message.startsWith('Duplicate ') || message === 'Graph ID already in use') return { status: 409, message };
+  }
+  return { status: 500, message: 'Operation failed' };
+}

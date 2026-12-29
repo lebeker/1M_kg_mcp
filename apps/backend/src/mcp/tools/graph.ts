@@ -1,23 +1,24 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { z } from 'zod';
+import type { z } from 'zod';
 import type { User } from '../../models/user';
-import { GraphOperations, LookupError } from '../../operations/graph';
+import type { Actions } from '../../operations/actions';
+import { failure } from '../../operations/errors';
 
-export function registerGraphTools(server: McpServer, caller: User, graph: GraphOperations) {
-  server.registerTool('getNode', {
-    annotations: { readOnlyHint: true, openWorldHint: false },
-    description: 'Read one node by graph and node ID.',
-    inputSchema: { graphId: z.string().min(1), id: z.string().min(1) },
-  }, async ({ graphId, id }) => {
-    try {
-      const result = await graph.getNode(caller, graphId, id);
-      return {
-        content: [{ type: 'text', text: JSON.stringify(result) }],
-        structuredContent: result,
-      };
-    } catch (error) {
-      if (!(error instanceof LookupError)) throw error;
-      return { isError: true, content: [{ type: 'text', text: error.message }] };
-    }
-  });
+export function registerActions(server: McpServer, caller: User, actions: Actions) {
+  for (const [name, action] of Object.entries(actions.for(caller))) {
+    server.registerTool(name, {
+      annotations: { readOnlyHint: action.readOnly, openWorldHint: false },
+      description: action.description,
+      inputSchema: action.schema as z.ZodObject,
+    }, async input => {
+      try {
+        const result = await action.execute(input);
+        const text = name === 'createWidget' ? String(result.widgetId) : JSON.stringify(result);
+        return { content: [{ type: 'text', text }], structuredContent: result };
+      } catch (error) {
+        const result = failure(error);
+        return { isError: true, content: [{ type: 'text', text: JSON.stringify(result) }], structuredContent: result };
+      }
+    });
+  }
 }

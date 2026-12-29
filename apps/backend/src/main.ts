@@ -1,6 +1,7 @@
 import 'reflect-metadata';
 import type { Request, Response, NextFunction } from 'express';
 import { Global, Module } from '@nestjs/common';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { NestFactory } from '@nestjs/core';
 import { User } from './models/user';
 import { ALLOWED_ORIGINS, localCaller, HOST, MCP_PATH, PORT } from './config';
@@ -17,7 +18,7 @@ export async function start(mcpOnly: boolean, port = PORT, caller: User | null =
   })
   class LocalModule {}
 
-  const app = await NestFactory.create(LocalModule, { logger: ['error'] });
+  const app = await NestFactory.create<NestExpressApplication>(LocalModule, { logger: ['error'] });
   app.enableCors({ origin: ALLOWED_ORIGINS });
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (!caller) return res.sendStatus(401);
@@ -27,6 +28,7 @@ export async function start(mcpOnly: boolean, port = PORT, caller: User | null =
       return res.set('Allow', 'POST, OPTIONS').sendStatus(405);
     next();
   });
+  app.useBodyParser('json', { limit: '5mb' });
   try {
     await app.init();
     if (caller) await app.get(Users).register(caller.userId);

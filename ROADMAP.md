@@ -3,7 +3,7 @@
 **Stage 1 complete.** [M1](README.md#run-locally) and [M2](docs/m2.md) passed.
 
 **M3 complete.** [Persistent storage and CRUD](docs/m3.md) passed verification
-and merged in [PR #3](https://github.com/lebeker/1M_kg_mcp/pull/3). M4 is next.
+and merged in [PR #3](https://github.com/lebeker/1M_kg_mcp/pull/3). M4 implements [graph operations and exchange](docs/m4.md).
 
 Each stage ends with a working result that the next stage can build on.
 
