@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import type { Caller } from '../models/caller';
+import type { User } from '../models/user';
 import { Storage } from '../storage/storage';
 
 export class LookupError extends Error {}
@@ -8,9 +8,18 @@ export class LookupError extends Error {}
 export class GraphOperations {
   constructor(private readonly store: Storage) {}
 
-  async getNode(caller: Caller, graphId: string, id: string) {
-    const node = await this.store.findNode(caller.userId, graphId, id);
-    if (!node) throw new LookupError('Node not found');
+  async getNodes(caller: User, graphId: string, ids: string[]) {
+    const rows = await this.store.findNodes(caller.userId, graphId, ids);
+    return ids.map(id => {
+      const row = rows.get(id);
+      if (!row) throw new LookupError('Node not found');
+      return { graphId, id, type: row.kind, title: row.label,
+        summary: row.description ?? '', links: row.links };
+    });
+  }
+
+  async getNode(caller: User, graphId: string, id: string) {
+    const [node] = await this.getNodes(caller, graphId, [id]);
     return { userId: caller.userId, node };
   }
 }

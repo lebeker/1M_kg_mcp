@@ -7,7 +7,7 @@ import { Storage } from './storage';
 import { Postgres } from './postgres/client';
 import { registerUser, requireUser } from './postgres/users';
 import * as widgets from './postgres/widgets';
-import { insertGraph, readGraph, readNode, rename } from './dgraph/graph';
+import { insertGraph, readGraph, readNodes, rename } from './dgraph/graph';
 import { grant, role } from './dgraph/access';
 import { checkSchema } from './dgraph/client';
 
@@ -41,7 +41,7 @@ export class PersistentStorage extends Storage implements OnModuleInit {
 
   findGraph(userId: string, graphId: string) { return readGraph(userId, graphId); }
 
-  findNode(userId: string, graphId: string, id: string) { return readNode(userId, graphId, id); }
+  findNodes(userId: string, graphId: string, ids: string[]) { return readNodes(userId, graphId, ids); }
 
   renameNode(userId: string, graphId: string, nodeId: string, label: string) {
     return rename(userId, graphId, nodeId, z.string().min(1).parse(label));

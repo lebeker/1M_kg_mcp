@@ -1,4 +1,5 @@
-import { biology, materials, P1, P3, T1, restricted, seed } from './testing/fixtures/graphs';
+import { randomUUID } from 'node:crypto';
+import { biology, materials, P1, P2, P3, T1, restricted, seed } from './testing/fixtures/graphs';
 import { Storage } from './storage/storage';
 import { localCaller } from './config';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
@@ -58,7 +59,10 @@ test('one cached resource serves independent widget calls with validated binding
       assert.deepEqual(props.papers.map(node => node.id), [ids[i]]);
     }
   }
-  for (const bad of [P1, [T1], [P3], []])
+  const ordered = await show(biology, [P2, P1, P2]);
+  const props = ordered.structuredContent?.props as { papers: { id: string }[] };
+  assert.deepEqual(props.papers.map(node => node.id), [P2, P1, P2]);
+  for (const bad of [P1, [T1], [P3], [P1, P3], []])
     assert.equal((await show(biology, bad)).isError, true);
   assert.equal((await call('createWidget', { ...fixture, dependencies: {} })).isError, true);
   assert.equal((await call('getWidget', { widgetId: 'missing' })).isError, true);
@@ -88,4 +92,35 @@ test('private widget lookup is scoped to the owner in the shared catalog', async
   const { widgetId } = await widgets.create(owner, fixture);
   assert.equal((await widgets.get(owner, widgetId)).widgetId, widgetId);
   await assert.rejects(widgets.get(restricted, widgetId), /Widget not found/);
+});
+
+test('one scoped batch resolves multiple widget inputs and rejects partial results', async t => {
+  const app = await start(true, 0, restricted);
+  t.after(() => app.close());
+  const store = app.get(Storage);
+  const graphId = randomUUID();
+  const papers = Array.from({ length: 100 }, () => randomUUID());
+  await store.createGraph(restricted.userId, {
+    graphId, title: 'Reading list', description: '', properties: {}, edges: [],
+    nodes: [T1, ...papers].map(nodeId => ({
+      nodeId, label: nodeId, kind: nodeId === T1 ? 'topic' : 'publication', properties: {},
+    })),
+  });
+  const widgets = app.get(WidgetOperations);
+  const { widgetId } = await widgets.create(restricted, {
+    ...fixture,
+    inputs: { ...fixture.inputs, subject: { nodeType: 'topic', many: false, description: 'Topic' } },
+  });
+  const calls = t.mock.method(store, 'findNodes');
+  const resolve = (papers: string[]) => widgets.resolve(restricted, {
+    graphId, widgetId, bindings: { papers, subject: T1 },
+  });
+  papers.reverse();
+  const { props } = await resolve(papers);
+  assert.equal(calls.mock.callCount(), 1);
+  assert.ok(!Array.isArray(props.subject));
+  assert.ok(Array.isArray(props.papers));
+  assert.equal(props.subject.id, T1);
+  assert.deepEqual(props.papers.map(node => node.id), papers);
+  await assert.rejects(resolve([papers[0], P3]), /Node not found/);
 });

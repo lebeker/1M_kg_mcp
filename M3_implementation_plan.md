@@ -49,7 +49,7 @@ Proposed paths are relative to the repository root. Keep the existing NestJS mod
 
 | Path | Responsibility |
 | --- | --- |
-| `models/user.ts`, `models/caller.ts` | Persisted user identity and request caller. |
+| `models/user.ts` | User identity and the NestJS injection token for the current user. |
 | `models/graph.ts`, `models/graph-member.ts` | Graph metadata and roles. |
 | `models/node.ts`, `models/edge.ts`, `models/widget.ts` | Node, edge and widget types and validation. |
 | `storage/storage.ts`, `storage/storage.module.ts` | Extend the contract and replace the runtime `MemoryStorage` binding with `PersistentStorage`. |

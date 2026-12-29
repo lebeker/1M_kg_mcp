@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Graph } from '../../models/graph';
 import type { Edge } from '../../models/edge';
-import type { GraphNode, NodeRecord } from '../../models/node';
+import type { NodeSummary, NodeRecord } from '../../models/node';
 import { query, request } from './client';
 import { predicate } from './predicates';
 import { scope, user } from './access';
@@ -75,25 +75,27 @@ async function edgeTypes(access: string) {
   return roots[0].types ?? [];
 }
 
-// Lookup needs the outbound IDs only. Avoid loading the graph's extra properties,
-// every edge facet and the node's arbitrary fields into the widget response.
-export async function readNode(userId: string, graphId: string, id: string): Promise<GraphNode | undefined> {
-  if (!uuid.safeParse(graphId).success || !uuid.safeParse(id).success) return;
+export async function readNodes(userId: string, graphId: string, ids: string[]) {
+  const nodes = new Map<string, NodeSummary>();
+  const unique = [...new Set(ids)];
+  if (!unique.length || !uuid.safeParse(graphId).success || unique.some(id => !uuid.safeParse(id).success))
+    return nodes;
   const access = scope(userId, graphId, 'read');
   const types = await edgeTypes(access);
-  if (!types) return;
-  const { rows } = await query<{rows: Row[]}>(`query lookup($id: string) {
+  if (!types) return nodes;
+  const { rows } = await query<{rows: Row[]}>(`{
     ${access}
-    rows(func: eq(kg.nodeId, $id)) @filter(uid_in(kg.memberOf, uid(g))) {
+    rows(func: eq(kg.nodeId, ${JSON.stringify(unique)})) @filter(uid_in(kg.memberOf, uid(g))) {
       nodeId: kg.nodeId kind: kg.kind label: kg.label description: kg.description
       ${relations(types, false)}
     }
-  }`, { $id: id });
-  const row = rows[0];
-  if (!row) return;
-  const links = types.flatMap(type => (row[predicate(type)] as Target[] ?? []).map(t => t.nodeId));
-  return { graphId, id: row.nodeId, type: row.kind, title: row.label,
-    summary: row.description ?? '', links: [...new Set(links)] };
+  }`);
+  for (const row of rows) {
+    const { nodeId, kind, label, description } = row;
+    const links = types.flatMap(type => (row[predicate(type)] as Target[] ?? []).map(t => t.nodeId));
+    nodes.set(nodeId, { nodeId, kind, label, description, links: [...new Set(links)] });
+  }
+  return nodes;
 }
 
 export async function readGraph(userId: string, graphId: string): Promise<Graph | undefined> {
@@ -137,7 +139,7 @@ export async function rename(userId: string, graphId: string, nodeId: string, la
     query: `{
       ${scope(userId, graphId, 'edit')}
       allowed(func: uid(g)) { uid }
-      found(func: eq(kg.nodeId, "${z.uuid().parse(nodeId)}")) @filter(uid_in(kg.memberOf, uid(g))) { n as uid }
+      found(func: eq(kg.nodeId, "${uuid.parse(nodeId)}")) @filter(uid_in(kg.memberOf, uid(g))) { n as uid }
     }`,
     mutations: [{ cond: '@if(eq(len(n), 1))', set: [{ uid: 'uid(n)', 'kg.label': label }] }],
   });

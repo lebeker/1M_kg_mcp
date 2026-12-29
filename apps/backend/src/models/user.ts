@@ -1,1 +1,5 @@
-export interface User { userId: string }
+export interface User {
+  readonly userId: string;
+}
+
+export const CALLER = Symbol('CALLER');

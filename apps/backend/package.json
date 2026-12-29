@@ -3,12 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "build": "tsc",
+    "build": "tsc -p tsconfig.build.json",
     "start": "node dist/main.js",
     "mcp": "node dist/main.js --mcp-only",
     "lookup": "node dist/client.js",
-    "test": "tsc && node dist/testing/database.js",
-    "db:migrate": "tsc && node dist/storage/migrate.js"
+    "test": "tsc --outDir dist-test && node dist-test/testing/database.js",
+    "db:migrate": "pnpm build && node dist/storage/migrate.js"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

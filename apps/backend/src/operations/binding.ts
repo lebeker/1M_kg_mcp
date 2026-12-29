@@ -1,24 +1,26 @@
-import type { Caller } from '../models/caller';
-import type { GraphNode } from '../models/node';
+import type { User } from '../models/user';
 import type { DisplayRequest, Widget } from '../models/widget';
 import { GraphOperations, LookupError } from './graph';
 
 export async function bindInputs(
-  graph: GraphOperations, caller: Caller, inputs: Widget['inputs'], { graphId, bindings }: DisplayRequest,
+  graph: GraphOperations, caller: User, inputs: Widget['inputs'], { graphId, bindings }: DisplayRequest,
 ) {
-  const props: Record<string, GraphNode | GraphNode[]> = {};
   if (Object.keys(bindings).length !== Object.keys(inputs).length)
     throw new LookupError('Input names do not match');
-  for (const [key, spec] of Object.entries(inputs)) {
-    const ids = bindings[key];
-    if (!Object.hasOwn(bindings, key) || Array.isArray(ids) !== spec.many)
+
+  const groups = Object.entries(inputs).map(([key, spec]) => {
+    const value = bindings[key];
+    if (!Object.hasOwn(bindings, key) || Array.isArray(value) !== spec.many)
       throw new LookupError('Invalid binding for ' + key);
-    const nodes = await Promise.all((Array.isArray(ids) ? ids : [ids]).map(async id => {
-      const { node } = await graph.getNode(caller, graphId, id);
-      if (node.type !== spec.nodeType) throw new LookupError('Wrong node type for ' + key);
-      return node;
-    }));
-    props[key] = spec.many ? nodes : nodes[0];
-  }
-  return props;
+    return { key, spec, ids: Array.isArray(value) ? value : [value] };
+  });
+  const nodes = await graph.getNodes(caller, graphId, groups.flatMap(group => group.ids));
+  let offset = 0;
+  return Object.fromEntries(groups.map(({ key, spec, ids }) => {
+    const values = nodes.slice(offset, offset + ids.length);
+    offset += ids.length;
+    if (values.some(node => node.type !== spec.nodeType))
+      throw new LookupError('Wrong node type for ' + key);
+    return [key, spec.many ? values : values[0]];
+  }));
 }

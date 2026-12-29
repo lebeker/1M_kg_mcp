@@ -1,14 +1,5 @@
 import { z } from 'zod';
 
-export interface GraphNode {
-  graphId: string;
-  id: string;
-  type: string;
-  title: string;
-  summary: string;
-  links: string[];
-}
-
 export const properties = z.record(z.string(), z.json());
 export const node = z.strictObject({
   nodeId: z.uuid().lowercase(),
@@ -19,3 +10,7 @@ export const node = z.strictObject({
   properties,
 });
 export type NodeRecord = z.infer<typeof node>;
+
+export type NodeSummary = Pick<NodeRecord, 'nodeId' | 'kind' | 'label' | 'description'> & {
+  links: string[];
+};

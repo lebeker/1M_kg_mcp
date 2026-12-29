@@ -30,7 +30,7 @@ export async function role(userId: string, graphId: string) {
         kg.access @filter(eq(kg.graphId, $g)) @facets(role) { uid }
       }
     }`, { $u: userId, $g: graphId });
-  return users[0]?.['kg.access']?.[0]['kg.access|role'];
+  return users[0]?.['kg.access']?.[0]?.['kg.access|role'];
 }
 
 export async function grant(owner: string, member: GraphMember) {
