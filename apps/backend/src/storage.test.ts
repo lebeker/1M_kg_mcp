@@ -183,13 +183,13 @@ test('facet text, nested properties and distinct edge types survive graph reads 
   assert.deepEqual((await app.get(Nodes).findMany(owner, data.graphId, [T1])).get(T1)?.links, [P1]);
 });
 
-test('edge IDs use the same text encoding for writes and facet lookups', async t => {
+test('UUID edge IDs remain literal while labels and custom text preserve date-like strings', async t => {
   const app = await start(true, 0);
   t.after(() => app.close());
   const graphId = randomUUID();
-  const ids = ['20241234-abcd-4abc-8abc-123456789abc', '2024', '2024-01', '2024-01-02', '~2024'];
+  const ids = ['20241234-abcd-4abc-8abc-123456789abc', randomUUID(), randomUUID()];
   const edges = ids.map((edgeId, i) => ({
-    ...graph.edges[0], edgeId, type: 'facet-test-' + i, label: edgeId, properties: { code: edgeId },
+    ...graph.edges[0], edgeId, type: 'facet-test-' + i, label: ['2024', '2024-01', '~2024'][i], properties: { code: edgeId },
   }));
   await app.get(Graphs).create(owner, { ...graph, graphId, edges });
   for (const edge of edges) {

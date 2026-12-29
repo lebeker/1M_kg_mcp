@@ -2,7 +2,6 @@ import { checkRecords, Records, records } from '../../models/records';
 import { revision, scoped } from './access';
 import { buildRecords, Target } from './graph';
 import { predicate } from './predicates';
-import { readText } from './properties';
 
 type Row = { uid: string; nodeId: string } & Record<string, Target[]>;
 
@@ -22,7 +21,7 @@ export async function append(userId: string, graphId: string, input: Records) {
     const edges = rows.flatMap(row => links.flatMap(type => {
       const key = predicate(type);
       return (row[key] ?? []).map(target => ({
-        fromNodeId: row.nodeId, type, toNodeId: target.nodeId, edgeId: readText(target[key + '|edgeId']),
+        fromNodeId: row.nodeId, type, toNodeId: target.nodeId, edgeId: target[key + '|edgeId'],
       }));
     }));
     checkRecords(data, existing.keys(), edges);

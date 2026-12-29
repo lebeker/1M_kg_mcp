@@ -72,8 +72,9 @@ relationships. Keep synthetic fixtures confined to tests.
 - Expose M3 operations through shared services, MCP tools and HTTP routes.
   List accessible graphs, inspect nodes and traverse bounded neighborhoods.
   Both transports use the same permissions, validation and error semantics.
-- Add batch operations and `kg/1` import and export. Preserve graph-local IDs,
-  custom properties and edge direction. Report invalid references by record.
+- Add batch operations and `kg/1` import and export. Keep UUIDs and normalize
+  other IDs once on import. Rewrite references across the document and
+  preserve edge direction. Report invalid references by record.
   Define the commit boundary of each batch.
 
 **Exit** — An agent populates an empty database through MCP. The web API

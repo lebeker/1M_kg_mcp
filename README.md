@@ -27,7 +27,7 @@ pnpm start
 ```
 
 Run `pnpm web` separately and open http://127.0.0.1:5186. Enter a graph UUID
-and a graph-local node ID, or use `pnpm lookup <graphId> <nodeId>` through MCP.
+and a node UUID, or use `pnpm lookup <graphId> <nodeId>` through MCP.
 Use `pnpm mcp` in place of `pnpm start` for MCP alone on port 41731.
 
 **Local use only.** All clients share the fixed local identity. The database

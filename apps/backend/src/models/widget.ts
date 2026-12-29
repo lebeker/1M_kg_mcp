@@ -15,10 +15,11 @@ export const definition = z.object({
     .refine(deps => deps.react === REACT_VERSION && !('react-dom' in deps),
       `Declare react ${REACT_VERSION}. The wrapper supplies react-dom.`),
 });
+const id = z.uuid().lowercase();
 export const display = z.object({
-  widgetId: z.string(),
-  graphId: z.string().min(1),
-  bindings: z.record(name, z.union([z.string().min(1), z.array(z.string().min(1)).min(1)])),
+  widgetId: id,
+  graphId: id,
+  bindings: z.record(name, z.union([id, z.array(id).min(1)])),
 });
 
 export type WidgetDefinition = z.infer<typeof definition>;

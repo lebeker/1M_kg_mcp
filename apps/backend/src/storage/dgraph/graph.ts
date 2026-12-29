@@ -1,15 +1,14 @@
-import { localId } from '../../models/local-id';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { Graph } from '../../models/graph';
 import type { Edge } from '../../models/edge';
 import type { NodeRecord } from '../../models/node';
 import { query, request } from './client';
-import { predicate, localLiteral, uuidLiteral } from './predicates';
+import { predicate, uuidLiteral } from './predicates';
 import { revision, scoped, user } from './access';
 import { decode, encode, edgeProperties, facets, facetText, readText, graphFields, nodeFields, selection } from './properties';
 
-const blank = (id: string) => '_:n' + Buffer.from(id).toString('hex');
+const blank = (id: string) => '_:n' + id.replaceAll('-', '');
 
 // Property insertion order is irrelevant when the caller retries a creation.
 function creationHash(userId: string, graph: Graph) {
@@ -27,7 +26,7 @@ export function nodeFieldsFor(n: NodeRecord) {
 
 export function edgeTarget(e: Edge, uid: string) {
   const key = predicate(e.type);
-  return { uid, [key + '|edgeId']: facetText(e.edgeId), [key + '|label']: facetText(e.label),
+  return { uid, [key + '|edgeId']: e.edgeId, [key + '|label']: facetText(e.label),
     [key + '|direction']: e.direction, ...facets(key, e.properties) };
 }
 
@@ -78,7 +77,7 @@ export type Target = {nodeId: string} & Record<string, string>;
 export function decodeEdge(fromNodeId: string, type: string, target: Target): Edge {
   const key = predicate(type);
   return { fromNodeId, toNodeId: target.nodeId, type,
-    edgeId: readText(target[key + '|edgeId']), label: readText(target[key + '|label']),
+    edgeId: target[key + '|edgeId'], label: readText(target[key + '|label']),
     direction: target[key + '|direction'] as Edge['direction'], properties: edgeProperties(key, target) };
 }
 
@@ -92,7 +91,7 @@ const uuid = z.uuid().lowercase();
 export async function readNodes(userId: string, graphId: string, ids: string[]) {
   const nodes = new Map<string, NodeRecord & { links: string[] }>();
   const unique = [...new Set(ids)];
-  if (!unique.length || !uuid.safeParse(graphId).success || unique.some(id => !localId.safeParse(id).success))
+  if (!unique.length || !uuid.safeParse(graphId).success || unique.some(id => !uuid.safeParse(id).success))
     return nodes;
   await scoped(userId, graphId, 'read', async ({ types = [] }, read) => {
     const { rows } = await read<{rows: Row[]}>(`
@@ -146,10 +145,10 @@ function decodeNode(row: Row): NodeRecord {
 }
 
 export async function readNode(userId: string, graphId: string, nodeId: string) {
-  if (!uuid.safeParse(graphId).success || !localId.safeParse(nodeId).success) return;
+  if (!uuid.safeParse(graphId).success || !uuid.safeParse(nodeId).success) return;
   return scoped(userId, graphId, 'read', async (_, read) => {
     const { rows } = await read<{rows: Row[]}>(`
-      rows(func: eq(kg.nodeId, ${localLiteral(nodeId)})) @filter(uid_in(kg.memberOf, uid(g))) {
+      rows(func: eq(kg.nodeId, ${uuidLiteral(nodeId)})) @filter(uid_in(kg.memberOf, uid(g))) {
         nodeId: kg.nodeId kind: kg.kind label: kg.label
         description: kg.description ${selection(nodeFields)}
       }`);
@@ -173,7 +172,7 @@ export async function listGraphs(userId: string) {
 // Incoming links need a member filter because dynamic predicates lack reverse indexes.
 export function neighborhood(userId: string, graphId: string, id: string, depth: number, limit: number) {
   return scoped(userId, graphId, 'read', async ({ types = [] }, read) => {
-    const ids = new Set([localId.parse(id)]);
+    const ids = new Set([uuid.parse(id)]);
     const edges = new Map<string, Edge>();
     let frontier = [id];
     let truncated = false;

@@ -1,9 +1,9 @@
-import { properties, property } from './properties';
+import { isDate, properties, property, type Properties } from './properties';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { edge } from './edge';
 import type { Graph } from './graph';
-import { localId } from './local-id';
+import { RecordErrors } from './records';
 import { node } from './node';
 
 // Native property bags can contain names that are structural in flat kg/1.
@@ -16,6 +16,9 @@ function flatten(properties: Graph['properties'], fields: string[]) {
   if (collisions.length) flat.$kgProperties = Object.fromEntries(collisions);
   return flat;
 }
+
+const localId = z.string().min(1);
+const uuid = z.uuid();
 
 export const document = z.strictObject({
   meta: z.object({
@@ -30,17 +33,65 @@ export const document = z.strictObject({
   }).catchall(property)),
 });
 
-export function fromDocument(graphId: string, input: z.infer<typeof document>): Graph {
+type Document = z.infer<typeof document>;
+
+// Index all records before visiting any reference, including forward references.
+function indexIds(input: Document) {
+  const issues: RecordErrors['issues'] = [];
+  const nodes = new Map<string, string>();
+  const edges = new Map<string, string>();
+  const replacements = new Map<string, string>();
+  const ambiguous = new Set<string>();
+
+  function add(map: Map<string, string>, id: string, path: string) {
+    if (map.has(id)) issues.push({ path, message: 'Duplicate ID ' + id });
+    const target = uuid.safeParse(id).success ? id.toLowerCase() : randomUUID();
+    map.set(id, target);
+    if (target === id) return;
+    if (replacements.has(id)) ambiguous.add(id);
+    replacements.set(id, target);
+  }
+
+  input.nodes.forEach(({ id }, i) => add(nodes, id, `nodes[${i}].id`));
+  input.edges.forEach(({ id, from, to }, i) => {
+    if (id !== undefined) add(edges, id, `edges[${i}].id`);
+    for (const [field, value] of Object.entries({ from, to })) {
+      if (!nodes.has(value)) issues.push({ path: `edges[${i}].${field}`, message: 'Invalid edge endpoint ' + value });
+    }
+  });
+  if (issues.length) throw new RecordErrors(issues);
+
+  function rewrite(value: Properties[string], path: string): Properties[string] {
+    if (typeof value === 'string') {
+      if (ambiguous.has(value)) throw new RecordErrors([{ path, message: 'Ambiguous node and edge ID ' + value }]);
+      return replacements.get(value) ?? value;
+    }
+    if (Array.isArray(value)) return value.map((v, i) => rewrite(v, `${path}[${i}]`));
+    if (value === null || typeof value !== 'object' || isDate(value)) return value;
+    return scan(value, path);
+  }
+
+  function scan(data: Properties, path: string): Properties {
+    if (!replacements.size) return data;
+    return Object.fromEntries(Object.entries(data).map(([key, value]) => [key, rewrite(value, path + '.' + key)]));
+  }
+  return { nodes, edges, scan };
+}
+
+export function fromDocument(graphId: string, input: Document): Graph {
+  const { nodes, edges, scan } = indexIds(input);
   const { title, description = '', schema, $kgProperties, ...properties } = input.meta;
   return {
-    graphId, title, description, properties: { ...properties, ...$kgProperties },
-    nodes: input.nodes.map(({ id, kind, label, desc, $kgProperties, ...properties }) => ({
-      nodeId: id, kind, label, description: desc, properties: { ...properties, ...$kgProperties },
+    graphId, title, description, properties: scan({ ...properties, ...$kgProperties }, 'meta'),
+    nodes: input.nodes.map(({ id, kind, label, desc, $kgProperties, ...properties }, i) => ({
+      nodeId: nodes.get(id)!, kind, label, description: desc,
+      properties: scan({ ...properties, ...$kgProperties }, `nodes[${i}]`),
     })),
-    edges: input.edges.map(({ id, from, to, type, label = '', dir, $kgProperties, ...properties }) => ({
-      edgeId: id ?? randomUUID(), fromNodeId: from, toNodeId: to,
+    edges: input.edges.map(({ id, from, to, type, label = '', dir, $kgProperties, ...properties }, i) => ({
+      edgeId: id === undefined ? randomUUID() : edges.get(id)!,
+      fromNodeId: nodes.get(from)!, toNodeId: nodes.get(to)!,
       type: type ?? (edge.shape.type.safeParse(label).data ?? 'related'), label, direction: dir ?? 'none',
-      properties: { ...properties, ...$kgProperties },
+      properties: scan({ ...properties, ...$kgProperties }, `edges[${i}]`),
     })),
   };
 }

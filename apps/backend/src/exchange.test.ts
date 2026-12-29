@@ -35,28 +35,29 @@ test('populate an empty store via MCP, edit via HTTP, traverse and exchange kg/1
   assert.deepEqual(await call('listGraphs', {}), { graphs: [] });
   const { graphId } = await call('createGraph', { title: 'Test' });
   const path = '/' + graphId;
-  const nodes = ['lab', 'gene', 'paper'].map(nodeId => ({
+  const [lab, gene, paper] = [randomUUID(), randomUUID(), randomUUID()];
+  const nodes = [lab, gene, paper].map(nodeId => ({
     nodeId, label: nodeId, kind: 'item', properties: { id: 'legacy', published: { $date: '2024-02-29' }, tags: [1, null], active: false },
   }));
-  const edge = { edgeId: 'ref', fromNodeId: 'lab', toNodeId: 'gene', type: 'studies',
+  const edge = { edgeId: randomUUID(), fromNodeId: lab, toNodeId: gene, type: 'studies',
     label: 'Studies', direction: 'in', properties: { dir: 'custom', reviewed: { $date: '2024-02-29' }, time: '2024', data: { x: 2 } } };
   await call('addBatch', { graphId, nodes: nodes.slice(0, 2), edges: [edge] });
-  const next = { ...edge, edgeId: '2024', fromNodeId: 'gene', toNodeId: 'paper', direction: 'both' };
-  const batch = { nodes: nodes.slice(2), edges: [next, { ...edge, edgeId: 'bad', toNodeId: 'missing' }] };
+  const next = { ...edge, edgeId: randomUUID(), fromNodeId: gene, toNodeId: paper, direction: 'both' };
+  const batch = { nodes: nodes.slice(2), edges: [next, { ...edge, edgeId: randomUUID(), toNodeId: randomUUID() }] };
   const rejection = await call('addBatch', { graphId, ...batch }, true);
-  assert.match(JSON.stringify(rejection), /edges\[1\].*missing/);
+  assert.match(JSON.stringify(rejection), /edges\[1\].*Invalid edge endpoint/);
   assert.deepEqual(await http(path + '/batch', 'POST', batch, 400), rejection);
   assert.equal((await http(path)).nodes.length, 2);
   await http(path + '/batch', 'POST', { nodes: nodes.slice(2), edges: [next] }, 201);
-  await http(path + '/nodes/gene', 'PUT', { ...nodes[1], label: 'Updated' });
-  const neighborhood = await http(path + '/nodes/paper/neighborhood');
+  await http(path + `/nodes/${gene}`, 'PUT', { ...nodes[1], label: 'Updated' });
+  const neighborhood = await http(path + `/nodes/${paper}/neighborhood`);
   assert.equal(neighborhood.nodes.length, 2);
   assert.ok(neighborhood.nodes.some((n: { label: string }) => n.label === 'Updated'));
   assert.deepEqual(neighborhood.edges, [next]);
-  const full = await call('getNeighborhood', { graphId, id: 'paper', depth: 2 });
+  const full = await call('getNeighborhood', { graphId, id: paper, depth: 2 });
   assert.equal((full.nodes as unknown[]).length, 3);
-  assert.equal((await call('getNeighborhood', { graphId, id: 'gene', limit: 1 })).truncated, true);
-  await http(path + '/nodes/gene/neighborhood?depth=4', 'GET', undefined, 400);
+  assert.equal((await call('getNeighborhood', { graphId, id: gene, limit: 1 })).truncated, true);
+  await http(path + `/nodes/${gene}/neighborhood?depth=4`, 'GET', undefined, 400);
   const doc = await call('exportGraph', { graphId });
   const invalidDate = { ...doc, meta: { schema: 'kg/1', title: 'Bad date', when: { $date: '2023-02-29' } } };
   const error = await http('/import', 'POST', invalidDate, 400);
@@ -69,8 +70,8 @@ test('populate an empty store via MCP, edit via HTTP, traverse and exchange kg/1
   assert.deepEqual(sorted(await http('/' + copy.graphId + '/export')), sorted(doc));
   assert.deepEqual(await call('getEdge', { graphId, id: next.edgeId }), { edge: next });
   const copied = await call('getGraph', copy);
-  assert.deepEqual((copied.nodes as typeof nodes).find(n => n.nodeId === 'lab'), nodes[0]);
-  assert.deepEqual((copied.edges as typeof edge[]).find(e => e.edgeId === 'ref'), edge);
+  assert.deepEqual((copied.nodes as typeof nodes).find(n => n.nodeId === lab), nodes[0]);
+  assert.deepEqual((copied.edges as typeof edge[]).find(e => e.edgeId === edge.edgeId), edge);
   await call('deleteGraph', copy);
   await http(path, 'DELETE');
   assert.deepEqual(await call('listGraphs', {}), { graphs: [] });
@@ -91,9 +92,11 @@ test('hand-authored kg/1, isolated roles, duplicate writes and cleanup', async t
   const exported = await call('exportGraph', { graphId });
   assert.deepEqual(exported.meta, doc.meta);
   const [link] = exported.edges as Record<string, unknown>[];
-  assert.deepEqual(link, { ...doc.edges[0], type: 'link', id: link.id });
+  const ids = new Map((exported.nodes as { label: string; id: string }[]).map(n => [n.label, n.id]));
+  const from = ids.get('α'), to = ids.get('b');
+  assert.deepEqual(link, { ...doc.edges[0], from, to, type: 'link', id: link.id });
   assert.deepEqual(await call('getEdge', { graphId, id: link.id }), { edge: {
-    fromNodeId: 'α', toNodeId: 'b', label: 'link', edgeId: link.id,
+    fromNodeId: from, toNodeId: to, label: 'link', edgeId: link.id,
     type: 'link', properties: { time: '0001' }, direction: 'none',
   } });
   const path = '/api/graphs/' + graphId;
@@ -106,7 +109,7 @@ test('hand-authored kg/1, isolated roles, duplicate writes and cleanup', async t
   assert.equal((await fetch(url + path + '/export')).status, 404);
   await app.get(Memberships).grant(localCaller.userId, { ...viewer, graphId: String(graphId), role: 'viewer' });
   assert.deepEqual(await list(), { graphs: [{ graphId, title: 'Topic', description: '' }] });
-  const node = { nodeId: 'c', label: 'C', kind: 'item', properties: {} };
+  const node = { nodeId: randomUUID(), label: 'C', kind: 'item', properties: {} };
   const batch = { nodes: [node], edges: [] };
   assert.equal((await fetch(url + path + '/batch', { method: 'POST',
     headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(batch) })).status, 403);
@@ -114,7 +117,7 @@ test('hand-authored kg/1, isolated roles, duplicate writes and cleanup', async t
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(batch),
   })));
   assert.deepEqual(attempts.map(r => r.status).sort(), [201, 400]);
-  await call('deleteNode', { graphId, id: 'α' });
+  await call('deleteNode', { graphId, id: from });
   assert.deepEqual((await call('getGraph', { graphId })).edges, []);
   await call('deleteGraph', { graphId });
 });
@@ -132,19 +135,20 @@ test('individual writes across transports, including a graph with no relationshi
   const path = '/graphs/' + graphId;
   await call('updateGraph', { graphId, title: 'After' });
   assert.equal((await api(path, 'GET')).title, 'After');
-  const node = { nodeId: 'n', label: 'N', kind: 'test', properties: {} };
+  const id = randomUUID(), loop = randomUUID();
+  const node = { nodeId: id, label: 'N', kind: 'test', properties: {} };
   await call('createNode', { graphId, node });
-  await api(path + '/nodes/n', 'DELETE');
+  await api(path + `/nodes/${id}`, 'DELETE');
   await api(path + '/nodes', 'POST', node, 201);
   await call('updateNode', { graphId, node: { ...node, properties: { n: 1 } } });
-  assert.deepEqual((await api(path + '/nodes/n', 'GET')).node.properties, { n: 1 });
-  const edge = { edgeId: 'loop', type: 'self', label: '', direction: 'out',
-    fromNodeId: 'n', toNodeId: 'n', properties: {} };
+  assert.deepEqual((await api(path + `/nodes/${id}`, 'GET')).node.properties, { n: 1 });
+  const edge = { edgeId: loop, type: 'self', label: '', direction: 'out',
+    fromNodeId: id, toNodeId: id, properties: {} };
   await call('createEdge', { graphId, edge });
-  await api(path + '/edges/loop', 'PUT', { ...edge, label: 'new' });
-  assert.deepEqual(await call('getEdge', { graphId, id: 'loop' }), { edge: { ...edge, label: 'new' } });
-  await call('deleteEdge', { graphId, id: 'loop' });
-  await api(path + '/edges/loop', 'GET', undefined, 404);
+  await api(path + `/edges/${loop}`, 'PUT', { ...edge, label: 'new' });
+  assert.deepEqual(await call('getEdge', { graphId, id: loop }), { edge: { ...edge, label: 'new' } });
+  await call('deleteEdge', { graphId, id: loop });
+  await api(path + `/edges/${loop}`, 'GET', undefined, 404);
   await call('deleteGraph', { graphId });
 
   const definition = { name: 'Test', code: 'export default function Test() {}',
@@ -155,4 +159,58 @@ test('individual writes across transports, including a graph with no relationshi
   assert.equal((await api('/widgets/' + widgetId, 'GET')).name, 'Edited');
   await call('deleteWidget', { widgetId });
   await api('/widgets/' + widgetId, 'GET', undefined, 404);
+});
+
+test('import normalizes IDs once and resolves references across the entire graph', async t => {
+  const { call, base } = await connect(t);
+  const fixed = randomUUID(), edgeId = randomUUID();
+  const original = 'node / "α"', target = '2024-02-29', link = 'ref';
+  const date = { $date: target };
+  const doc = {
+    meta: { schema: 'kg/1', title: original, root: original, route: [link, { next: target }], date },
+    nodes: [
+      { id: original, label: original, kind: 'source', desc: target, refs: [target, link, fixed, original] },
+      { id: target, label: 'Target', kind: 'target', text: 'see ' + original, $kgProperties: { id: link } },
+      { id: fixed, label: 'Existing', kind: 'item', nested: { path: [[original], link] } },
+    ],
+    edges: [
+      { id: link, from: original, to: target, label: 'connects', dir: 'both', other: edgeId, date },
+      { id: edgeId, from: target, to: original, label: 'returns', dir: 'out', via: { node: fixed, edge: link } },
+      { from: original, to: original, label: 'self', related: [target, link] },
+    ],
+  };
+  const rejected = [
+    { ...doc, nodes: [...doc.nodes, doc.nodes[0]] },
+    { ...doc, edges: [...doc.edges, doc.edges[0]] },
+    { ...doc, edges: [{ ...doc.edges[0], id: original }] },
+  ];
+  for (const document of rejected) {
+    assert.equal((await call('importGraph', { document }, true)).status, 400);
+  }
+  assert.deepEqual(await call('listGraphs', {}), { graphs: [] });
+  const result = await call('importGraph', { document: doc });
+  const path = base + '/api/graphs/' + result.graphId;
+  const output = await (await fetch(path + '/export')).json();
+  const byLabel = (label: string) => [...output.nodes, ...output.edges].find(row => row.label === label);
+  const a = byLabel(original).id, b = byLabel('Target').id, e = byLabel('connects').id;
+  assert.equal(new Set([a, b, e, fixed, edgeId, byLabel('self').id]).size, 6);
+  assert.equal(byLabel('Existing').id, fixed);
+  assert.equal(byLabel('returns').id, edgeId);
+  assert.deepEqual(output.meta, { ...doc.meta, root: a, route: [e, { next: b }] });
+  assert.deepEqual(byLabel(original), { ...doc.nodes[0], id: a, refs: [b, e, fixed, a] });
+  assert.deepEqual(byLabel('Target'), { ...doc.nodes[1], id: b, $kgProperties: { id: e } });
+  assert.deepEqual(byLabel('Existing').nested, { path: [[a], e] });
+  assert.deepEqual(byLabel('connects'), { ...doc.edges[0], id: e, from: a, to: b, type: 'connects' });
+  assert.deepEqual(byLabel('returns').via, { node: fixed, edge: e });
+  assert.deepEqual(byLabel('self'), { id: byLabel('self').id, from: a, to: a, label: 'self', type: 'self', related: [b, e] });
+  assert.equal((await fetch(path + '/nodes/not-a-uuid')).status, 400);
+  const copy = await call('importGraph', { document: output });
+  const exported = await call('exportGraph', copy);
+  for (const key of ['nodes', 'edges']) {
+    const ordered = (rows: { id: string }[]) => rows.sort((a,b) => a.id.localeCompare(b.id));
+    assert.deepEqual(ordered(exported[key] as { id: string }[]), ordered(output[key]));
+  }
+  assert.deepEqual(exported.meta, output.meta);
+  await call('deleteGraph', copy);
+  await call('deleteGraph', result);
 });
