@@ -3,7 +3,12 @@
 **Stage 1 complete.** [M1](README.md#run-locally) and [M2](docs/m2.md) passed.
 
 **M3 complete.** [Persistent storage and CRUD](docs/m3.md) passed verification
-and merged in [PR #3](https://github.com/lebeker/1M_kg_mcp/pull/3). M4 implements [graph operations and exchange](docs/m4.md).
+and merged in [PR #3](https://github.com/lebeker/1M_kg_mcp/pull/3).
+
+**M4 complete.** [Graph operations and exchange](docs/m4.md) passed verification
+in [PR #4](https://github.com/lebeker/1M_kg_mcp/pull/4). See the
+[neighborhood benchmarks](docs/benchmarks/neighborhood.md) for traversal and
+pagination results. M5 covers search and discovery.
 
 Each stage ends with a working result that the next stage can build on.
 
@@ -67,7 +72,7 @@ restart the backend and databases and verify the same content and ownership.
 Exercise edits, rejection without partial writes and deletion without orphaned
 relationships. Keep synthetic fixtures confined to tests.
 
-### M4 · Expose graph operations and exchange data · requires M3
+### M4 · Expose graph operations and exchange data · complete
 
 - Expose M3 operations through shared services, MCP tools and HTTP routes.
   List accessible graphs, inspect nodes and page through neighborhoods with optional depth.
