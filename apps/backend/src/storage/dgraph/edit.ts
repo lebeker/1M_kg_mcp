@@ -1,13 +1,10 @@
-import { z } from 'zod';
 import { edge, Edge } from '../../models/edge';
 import { graphDetails, GraphDetails } from '../../models/graph';
 import { node, NodeRecord } from '../../models/node';
 import { Change, Entity, Read, Ref, revision, Root, scoped } from './access';
 import { decodeEdge, edgeTarget, nodeFieldsFor, Target } from './graph';
-import { predicate } from './predicates';
+import { predicate, uuidLiteral } from './predicates';
 import { encode, graphFields, nodeFields } from './properties';
-
-const uuid = z.uuid().lowercase();
 
 async function write(userId: string, graphId: string, permission: 'edit' | 'manage',
   plan: (root: Root, read: Read) => Promise<Change>) {
@@ -66,7 +63,7 @@ export async function saveNode(userId: string, graphId: string, input: NodeRecor
   const data = node.parse(input);
   await write(userId, graphId, 'edit', async (root, read) => {
     const { matches: [existing] } = await read<{matches: Entity[]}>(`
-      matches(func: eq(kg.nodeId, "${data.nodeId}")) @filter(uid_in(kg.memberOf, uid(g))) {
+      matches(func: eq(kg.nodeId, ${uuidLiteral(data.nodeId)})) @filter(uid_in(kg.memberOf, uid(g))) {
         uid extra: kg.extra { uid }
       }`);
     if (mode === 'create' && existing) throw new Error('Duplicate node ID');
@@ -88,7 +85,7 @@ export function deleteNode(userId: string, graphId: string, nodeId: string) {
     });
     const data = await read<Record<string, Entity[]>>(`
       var(func: uid(g)) { m as ~kg.memberOf }
-      found(func: eq(kg.nodeId, "${uuid.parse(nodeId)}")) @filter(uid(m)) {
+      found(func: eq(kg.nodeId, ${uuidLiteral(nodeId)})) @filter(uid(m)) {
         n as uid extra: kg.extra { uid }
       }
       ${incoming.join('\n')}`);
@@ -106,13 +103,13 @@ export function deleteNode(userId: string, graphId: string, nodeId: string) {
 }
 
 async function locateEdge(read: Read, types: string[], edgeId: string) {
-  const id = uuid.parse(edgeId);
+  const id = uuidLiteral(edgeId);
   if (!types.length) return;
   const blocks = types.map(type => {
     const key = predicate(type);
     return `found_${key}(func: uid(m)) @cascade {
       uid id: kg.nodeId
-      ${key} @filter(uid(m)) @facets(eq(edgeId, "${id}")) @facets { uid nodeId: kg.nodeId }
+      ${key} @filter(uid(m)) @facets(eq(edgeId, ${id})) @facets { uid nodeId: kg.nodeId }
     }`;
   });
   const result = await read<Record<string, (Ref & {id: string} & Record<string, Target[]>)[]>>(
@@ -142,8 +139,8 @@ export async function saveEdge(userId: string, graphId: string, input: Edge, mod
     const { sources: [source], targets: [target] } = await read<{
       sources: (Ref & {occupied?: Ref[]})[]; targets: Ref[];
     }>(`
-      targets(func: eq(kg.nodeId, "${data.toNodeId}")) @filter(uid_in(kg.memberOf, uid(g))) { t as uid }
-      sources(func: eq(kg.nodeId, "${data.fromNodeId}")) @filter(uid_in(kg.memberOf, uid(g))) {
+      targets(func: eq(kg.nodeId, ${uuidLiteral(data.toNodeId)})) @filter(uid_in(kg.memberOf, uid(g))) { t as uid }
+      sources(func: eq(kg.nodeId, ${uuidLiteral(data.fromNodeId)})) @filter(uid_in(kg.memberOf, uid(g))) {
         uid occupied: ${key} @filter(uid(t)) { uid }
       }`);
     if (!source || !target) throw new Error('Invalid edge endpoint');

@@ -34,7 +34,7 @@ A user can belong to many graphs. A graph can have many members. Dgraph commits 
 
 ## 3. Files and modules
 
-Paths are relative to the repository root. Keep the existing NestJS modules. Both MCP and HTTP call `OperationsModule`, which uses the `Storage` contract exported by `StorageModule`.
+Paths are relative to the repository root. Keep the existing NestJS modules. Both MCP and HTTP call `OperationsModule`, which uses the repositories exported by `StorageModule`.
 
 | Path | Responsibility |
 | --- | --- |
@@ -49,11 +49,11 @@ Paths are relative to the repository root. Keep the existing NestJS modules. Bot
 
 | Path | Responsibility |
 | --- | --- |
-| `models/user.ts` | User identity and the NestJS injection token for the current user. |
+| `models/user.ts` | The User class represents the local identity and serves as its NestJS provider key. |
 | `models/graph.ts`, `models/graph-member.ts` | Graph metadata and roles. |
 | `models/node.ts`, `models/edge.ts`, `models/widget.ts` | Node, edge and widget types and validation. |
-| `storage/storage.ts`, `storage/storage.module.ts` | Extend the contract and replace the runtime `MemoryStorage` binding with `PersistentStorage`. |
-| `storage/persistent.storage.ts` | Dispatch graph operations to Dgraph and account and widget operations to PostgreSQL. |
+| `storage/storage.module.ts` | Register the repositories and verify database schemas on startup. |
+| `storage/dgraph/graphs.ts`, `memberships.ts`, `nodes.ts`, `edges.ts` | Separate repositories for graphs, access grants, nodes and edges. |
 | `storage/postgres/client.ts`, `storage/postgres/users.ts`, `storage/postgres/widgets.ts` | Connection pool, transactions, users and widgets. |
 | `storage/dgraph/client.ts`, `storage/dgraph/graph.ts`, `storage/dgraph/predicates.ts`, `storage/dgraph/access.ts`, `storage/dgraph/properties.ts` | Client lifecycle, scoped reads and writes, typed edges and predicate mapping. |
 | `storage/dgraph/edit.ts` | Replace graph details, edit nodes and typed edges, remove incident edges and delete graphs atomically. |
@@ -73,7 +73,7 @@ Paths are relative to the repository root. Keep the existing NestJS modules. Bot
 ## 5. Verify and document
 
 1. Start clean, apply migrations twice and verify that no demo graphs appear.
-2. Through the storage interface, create two connected nodes in a graph and register a private widget. Record IDs, properties, edge type, roles and widget contents.
+2. Through the repositories, create two connected nodes in a graph and register a private widget. Record IDs, properties, edge type, roles and widget contents.
 3. Restart PostgreSQL, Dgraph and the backend without reseeding. Compare every recorded value. Repeat lookup through MCP and HTTP and display the widget.
 4. Test denied reads and writes, replacement, cascading deletion, concurrent edits, invalid edges, interrupted creation and retries. Run the existing M1 and M2 tests against isolated databases.
 5. Measure traversal, edits and fragment copies on personal graphs and a larger generated catalogue. Record latency, memory and disk usage. Document how M5 will filter by access and refresh the index after changes.

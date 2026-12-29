@@ -1,7 +1,10 @@
+import type { INestApplication } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { Graph } from '../../models/graph';
 import { localCaller } from '../../config';
-import { Storage } from '../../storage/storage';
+import { Users } from '../../storage/postgres/users';
+import { Graphs } from '../../storage/dgraph/graphs';
+import { Memberships } from '../../storage/dgraph/memberships';
 
 if (!/^kgtest-[a-f0-9-]{36}$/.test(process.env.KG_TEST_PROJECT ?? ''))
   throw new Error('Use pnpm test to run fixtures in an isolated database');
@@ -28,14 +31,14 @@ export const yeast: Graph = {
     direction: 'in', properties: { confidence: 0.9 } }],
 };
 
-export async function seed(store: Storage) {
-  await store.registerUser(localCaller.userId);
-  await store.registerUser(restricted.userId);
-  await store.createGraph(localCaller.userId, yeast);
-  await store.createGraph(localCaller.userId, {
+export async function seed(app: INestApplication) {
+  await app.get(Users).register(localCaller.userId);
+  await app.get(Users).register(restricted.userId);
+  await app.get(Graphs).create(localCaller.userId, yeast);
+  await app.get(Graphs).create(localCaller.userId, {
     graphId: materials, title: 'Materials', description: '', properties: {}, edges: [],
     nodes: [publication(P3, 'Ageing of steel components',
       'Tracks changes in steel after repeated heating and cooling.')],
   });
-  await store.grant(localCaller.userId, { ...restricted, graphId: biology, role: 'viewer' });
+  await app.get(Memberships).grant(localCaller.userId, { ...restricted, graphId: biology, role: 'viewer' });
 }

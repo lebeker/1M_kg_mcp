@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { start } from '../main';
 import { localCaller } from '../config';
 import type { Graph } from '../models/graph';
-import { Storage } from '../storage/storage';
+import { Graphs } from '../storage/dgraph/graphs';
+import { Nodes } from '../storage/dgraph/nodes';
 
 function generate(size: number): Graph {
   const nodes = Array.from({ length: size }, (_, i) => ({
@@ -33,24 +34,23 @@ async function benchmark() {
   assert.match(project, /^kgtest-[a-f0-9-]{36}$/);
   const app = await start(true, 0);
   try {
-    const store = app.get(Storage);
     const { userId } = localCaller;
     for (const size of [100, 1000, 10000]) {
       const graph = generate(size);
       const { graphId, nodes } = graph;
-      const create = await median(1, () => store.createGraph(userId, graph));
+      const create = await median(1, () => app.get(Graphs).create(userId, graph));
       const hop = await median(11, async i => {
-        assert.equal((await store.findNodes(userId, graphId, [nodes[i].nodeId])).get(nodes[i].nodeId)?.links.length, 2);
+        assert.equal((await app.get(Nodes).findMany(userId, graphId, [nodes[i].nodeId])).get(nodes[i].nodeId)?.links.length, 2);
       });
-      const edit = await median(11, i => store.updateNode(userId, graphId, { ...nodes[i], label: 'Updated ' + i }));
+      const edit = await median(11, i => app.get(Nodes).update(userId, graphId, { ...nodes[i], label: 'Updated ' + i }));
       const selection = new Set(nodes.slice(0, 10).map(n => n.nodeId));
       const copy = await median(3, async () => {
-        const source = (await store.findGraph(userId, graphId))!;
+        const source = (await app.get(Graphs).find(userId, graphId))!;
         assert.equal(source.edges.length, size * 2);
         const selected = source.nodes.filter(n => selection.has(n.nodeId));
         assert.equal(selected.length, 10);
         const ids = new Map(selected.map(n => [n.nodeId, randomUUID()]));
-        await store.createGraph(userId, {
+        await app.get(Graphs).create(userId, {
           ...source, graphId: randomUUID(),
           nodes: selected.map(n => ({ ...n, nodeId: ids.get(n.nodeId)! })),
           edges: source.edges.filter(e => ids.has(e.fromNodeId) && ids.has(e.toNodeId)).map(e => ({

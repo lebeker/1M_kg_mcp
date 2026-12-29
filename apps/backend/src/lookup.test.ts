@@ -1,5 +1,4 @@
 import { biology, materials, P1, P3, T1, restricted, seed } from './testing/fixtures/graphs';
-import { Storage } from './storage/storage';
 import { localCaller } from './config';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,7 +8,7 @@ import { lookup } from './client';
 test('web and MCP agree, including after restarting without the web API', async t => {
   const app = await start(false, 0);
   t.after(() => app.close());
-  await seed(app.get(Storage));
+  await seed(app);
   const base = await app.getUrl();
   const path = `/api/graphs/${biology}/nodes/${P1}`;
   const record = await (await fetch(base + path)).json();
@@ -30,7 +29,7 @@ test('web and MCP agree, including after restarting without the web API', async 
 test('both transports enforce graph grants', async t => {
   const app = await start(false, 0, restricted);
   t.after(() => app.close());
-  await seed(app.get(Storage));
+  await seed(app);
   const base = await app.getUrl();
   assert.equal((await lookup(base, biology, T1))?.userId, restricted.userId);
   assert.equal((await fetch(base + `/api/graphs/${materials}/nodes/${P3}`)).status, 404);

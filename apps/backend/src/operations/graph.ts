@@ -1,15 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import type { User } from '../models/user';
-import { Storage } from '../storage/storage';
+import { Nodes } from '../storage/dgraph/nodes';
 
 export class LookupError extends Error {}
 
 @Injectable()
 export class GraphOperations {
-  constructor(private readonly store: Storage) {}
+  constructor(private readonly nodes: Nodes) {}
 
   async getNodes(caller: User, graphId: string, ids: string[]) {
-    const rows = await this.store.findNodes(caller.userId, graphId, ids);
+    const rows = await this.nodes.findMany(caller.userId, graphId, ids);
     return ids.map(id => {
       const row = rows.get(id);
       if (!row) throw new LookupError('Node not found');

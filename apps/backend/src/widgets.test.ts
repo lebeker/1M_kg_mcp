@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { biology, materials, P1, P2, P3, T1, restricted, seed } from './testing/fixtures/graphs';
-import { Storage } from './storage/storage';
+import { Users } from './storage/postgres/users';
+import { Graphs } from './storage/dgraph/graphs';
+import { Nodes } from './storage/dgraph/nodes';
 import { localCaller } from './config';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
 import { test } from 'node:test';
@@ -32,7 +34,7 @@ test('one cached resource serves independent widget calls with validated binding
   const app = await start(true, 0);
   const client = new Client({ name: 'widget-test', version: '1' });
   t.after(async () => { await client.close(); await app.close(); });
-  await seed(app.get(Storage));
+  await seed(app);
   const base = await app.getUrl();
   await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', base)));
   const call = async (name: string, args: Record<string, unknown>) =>
@@ -72,7 +74,7 @@ test('a widget cannot access nodes outside the caller grants', async t => {
   const app = await start(true, 0, restricted);
   const client = new Client({ name: 'restricted-test', version: '1' });
   t.after(async () => { await client.close(); await app.close(); });
-  await seed(app.get(Storage));
+  await seed(app);
   await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', await app.getUrl())));
   const result = CallToolResultSchema.parse(await client.callTool({ name: 'createWidget', arguments: fixture }));
   const denied = await client.callTool({ name: 'displayWidget', arguments: {
@@ -88,7 +90,7 @@ test('private widget lookup is scoped to the owner in the shared catalog', async
   t.after(() => app.close());
   const widgets = app.get(WidgetOperations);
   const owner = localCaller;
-  await app.get(Storage).registerUser(restricted.userId);
+  await app.get(Users).register(restricted.userId);
   const { widgetId } = await widgets.create(owner, fixture);
   assert.equal((await widgets.get(owner, widgetId)).widgetId, widgetId);
   await assert.rejects(widgets.get(restricted, widgetId), /Widget not found/);
@@ -97,10 +99,9 @@ test('private widget lookup is scoped to the owner in the shared catalog', async
 test('one scoped batch resolves multiple widget inputs and rejects partial results', async t => {
   const app = await start(true, 0, restricted);
   t.after(() => app.close());
-  const store = app.get(Storage);
   const graphId = randomUUID();
   const papers = Array.from({ length: 100 }, () => randomUUID());
-  await store.createGraph(restricted.userId, {
+  await app.get(Graphs).create(restricted.userId, {
     graphId, title: 'Reading list', description: '', properties: {}, edges: [],
     nodes: [T1, ...papers].map(nodeId => ({
       nodeId, label: nodeId, kind: nodeId === T1 ? 'topic' : 'publication', properties: {},
@@ -111,7 +112,7 @@ test('one scoped batch resolves multiple widget inputs and rejects partial resul
     ...fixture,
     inputs: { ...fixture.inputs, subject: { nodeType: 'topic', many: false, description: 'Topic' } },
   });
-  const calls = t.mock.method(store, 'findNodes');
+  const calls = t.mock.method(app.get(Nodes), 'findMany');
   const resolve = (papers: string[]) => widgets.resolve(restricted, {
     graphId, widgetId, bindings: { papers, subject: T1 },
   });

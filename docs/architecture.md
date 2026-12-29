@@ -21,8 +21,11 @@ fragment and cloning a fragment into an independently editable graph.
 
 Web and MCP call shared operations for permissions and input binding.
 Models define the data and input schemas. MCP owns tool registration and
-the HTML wrapper. One NestJS storage provider implements the asynchronous
-`Storage` contract for both graph nodes and private widgets.
+the HTML wrapper. Each operation receives only the repositories it needs.
+Graph lookup uses Nodes. Widget operations use Widgets and shared graph lookup.
+StorageModule also exports Users, Graphs, Memberships and Edges. The local
+server injects one configured User into both transports. Hosted requests
+remain blocked until per-request authentication is implemented.
 
 ## Persistent storage
 

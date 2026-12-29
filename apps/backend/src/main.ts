@@ -2,18 +2,18 @@ import 'reflect-metadata';
 import type { Request, Response, NextFunction } from 'express';
 import { Global, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { CALLER, type User } from './models/user';
+import { User } from './models/user';
 import { ALLOWED_ORIGINS, localCaller, HOST, MCP_PATH, PORT } from './config';
 import { McpModule } from './mcp/mcp.module';
-import { Storage } from './storage/storage';
+import { Users } from './storage/postgres/users';
 import { WebModule } from './web/web.module';
 
 export async function start(mcpOnly: boolean, port = PORT, caller: User | null = localCaller) {
   @Global()
   @Module({
     imports: mcpOnly ? [McpModule] : [McpModule, WebModule],
-    providers: [{ provide: CALLER, useValue: caller }],
-    exports: [CALLER],
+    providers: [{ provide: User, useValue: caller }],
+    exports: [User],
   })
   class LocalModule {}
 
@@ -29,7 +29,7 @@ export async function start(mcpOnly: boolean, port = PORT, caller: User | null =
   });
   try {
     await app.init();
-    if (caller) await app.get(Storage).registerUser(caller.userId);
+    if (caller) await app.get(Users).register(caller.userId);
     await app.listen(port, HOST);
     return app;
   } catch (error) {

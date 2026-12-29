@@ -4,7 +4,7 @@ import type { Graph } from '../../models/graph';
 import type { Edge } from '../../models/edge';
 import type { NodeSummary, NodeRecord } from '../../models/node';
 import { request } from './client';
-import { predicate } from './predicates';
+import { predicate, uuidLiteral } from './predicates';
 import { revision, scoped, user } from './access';
 import { decode, encode, edgeProperties, facets, facetText, readText, graphFields, nodeFields, selection } from './properties';
 
@@ -55,8 +55,8 @@ export async function insertGraph(userId: string, graph: Graph) {
   const owner = user('uid(u)', userId, root.uid, 'owner');
   const result = await request<{queries: {existing: {hash: string}[]}}>('/mutate?commitNow=true', {
     query: `{
-      u as var(func: eq(kg.userId, "${userId}"))
-      existing(func: eq(kg.graphId, "${graphId}")) { g as uid hash: kg.creationHash }
+      u as var(func: eq(kg.userId, ${uuidLiteral(userId)}))
+      existing(func: eq(kg.graphId, ${uuidLiteral(graphId)})) { g as uid hash: kg.creationHash }
     }`,
     mutations: [{ cond: '@if(eq(len(g), 0))', set: [owner, root, ...records.values()] }],
   });
@@ -143,7 +143,7 @@ export async function readNode(userId: string, graphId: string, nodeId: string) 
   if (!uuid.safeParse(graphId).success || !uuid.safeParse(nodeId).success) return;
   return scoped(userId, graphId, 'read', async (_, read) => {
     const { rows } = await read<{rows: Row[]}>(`
-      rows(func: eq(kg.nodeId, "${nodeId}")) @filter(uid_in(kg.memberOf, uid(g))) {
+      rows(func: eq(kg.nodeId, ${uuidLiteral(nodeId)})) @filter(uid_in(kg.memberOf, uid(g))) {
         nodeId: kg.nodeId kind: kg.kind label: kg.label
         description: kg.description ${selection(nodeFields)}
       }`);

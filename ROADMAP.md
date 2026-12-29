@@ -53,7 +53,7 @@ able to populate an empty database before we evaluate discovery.
 - Implement [persistent storage](docs/architecture.md), schemas and local setup.
   Dgraph owns graphs, membership and typed relationships. PostgreSQL owns
   accounts and private widgets. Enable pgvector for M5.
-- Implement create, read, update and delete through the storage contract
+- Implement create, read, update and delete through entity repositories
   for graphs, nodes, edges and widgets. Enforce roles, validate endpoints
   and remove incident edges atomically when deleting a node.
 - Verify stable IDs, graph isolation, property fidelity and concurrent writes.

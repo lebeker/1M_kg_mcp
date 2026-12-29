@@ -31,7 +31,7 @@ and a node UUID, or use `pnpm lookup <graphId> <nodeId>` through MCP.
 Use `pnpm mcp` in place of `pnpm start` for MCP alone on port 41731.
 
 **Local use only.** All clients share the fixed local identity. The database
-starts empty. M3 manages graph data through the internal storage contract.
+starts empty. M3 manages graph data through internal repositories.
 [The restart test](apps/backend/src/storage.test.ts) exercises that contract
 in an isolated stack. M4 exposes editing and import through MCP and HTTP.
 M5 adds the search service and discovery web app.

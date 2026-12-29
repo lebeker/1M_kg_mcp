@@ -37,14 +37,14 @@ export function query<T>(query: string, variables: Record<string, string> = {}) 
 }
 
 export function transaction<T>(work: (tx: {
-  read<R>(query: string): Promise<R>;
+  read<R>(query: string, variables: Record<string, string>): Promise<R>;
   commit(mutation: { set?: object[]; delete?: object[] }): Promise<void>;
 }) => Promise<T>) {
   return retry(async () => {
     let timestamp: number | undefined;
     return work({
-      async read<R>(query: string) {
-        const result = await post<R>(timestamp ? '/query?startTs=' + timestamp : '/query', { query });
+      async read<R>(query: string, variables: Record<string, string>) {
+        const result = await post<R>(timestamp ? '/query?startTs=' + timestamp : '/query', { query, variables });
         if (!result.timestamp || (timestamp && timestamp !== result.timestamp))
           throw new Error('Invalid Dgraph transaction timestamp');
         timestamp = result.timestamp;

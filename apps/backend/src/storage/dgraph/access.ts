@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import type { GraphMember, Role } from '../../models/graph-member';
+import { uuidLiteral } from './predicates';
 import { query, request, transaction } from './client';
 
 const uuid = z.uuid().lowercase();
@@ -12,14 +13,14 @@ export function user(uid: string, userId: string, graph: string, role: Role) {
 }
 
 // Bind g only through the caller's authorized edge. Upserts accept UUID literals only.
-export function scope(userId: string, graphId: string, permission: 'read' | 'edit' | 'manage') {
+function scope(user: string, graph: string, permission: 'read' | 'edit' | 'manage') {
   const filter = {
     read: '@facets(eq(role,"owner") OR eq(role,"editor") OR eq(role,"viewer"))',
     edit: '@facets(eq(role,"owner") OR eq(role,"editor"))',
     manage: '@facets(eq(role,"owner"))',
   }[permission];
-  return `var(func: eq(kg.userId, "${uuid.parse(userId)}")) {
-    g as kg.access @filter(eq(kg.graphId, "${uuid.parse(graphId)}")) ${filter}
+  return `var(func: eq(kg.userId, ${user})) {
+    g as kg.access @filter(eq(kg.graphId, ${graph})) ${filter}
   }`;
 }
 
@@ -30,7 +31,7 @@ export async function role(userId: string, graphId: string) {
       users(func: eq(kg.userId, $u)) {
         kg.access @filter(eq(kg.graphId, $g)) @facets(role) { uid }
       }
-    }`, { $u: userId, $g: graphId });
+    }`, { $u: uuid.parse(userId), $g: graphId });
   return users[0]?.['kg.access']?.[0]?.['kg.access|role'];
 }
 
@@ -40,9 +41,9 @@ export async function grant(owner: string, member: GraphMember) {
   if (owner === userId) throw new Error('Cannot demote owner');
   const result = await request<{queries: {allowed: unknown[]}}>('/mutate?commitNow=true', {
     query: `{
-      ${scope(owner, graphId, 'manage')}
+      ${scope(uuidLiteral(owner), uuidLiteral(graphId), 'manage')}
       allowed(func: uid(g)) { uid }
-      u as var(func: eq(kg.userId, "${uuid.parse(userId)}"))
+      u as var(func: eq(kg.userId, ${uuidLiteral(userId)}))
     }`,
     mutations: [{ cond: '@if(eq(len(g), 1))', set: [user('uid(u)', userId, 'uid(g)', role), revision('uid(g)')] }],
   });
@@ -59,9 +60,9 @@ export async function revoke(owner: string, graphId: string, userId: string) {
   if (owner === userId) throw new Error('Cannot revoke owner');
   const result = await request<{queries: {allowed: unknown[]}}>('/mutate?commitNow=true', {
     query: `{
-      ${scope(owner, graphId, 'manage')}
+      ${scope(uuidLiteral(owner), uuidLiteral(graphId), 'manage')}
       allowed(func: uid(g)) { uid }
-      u as var(func: eq(kg.userId, "${uuid.parse(userId)}")) @filter(uid_in(kg.access, uid(g)))
+      u as var(func: eq(kg.userId, ${uuidLiteral(userId)})) @filter(uid_in(kg.access, uid(g)))
     }`,
     mutations: [{ cond: '@if(eq(len(g), 1) AND eq(len(u), 1))',
       delete: [{ uid: 'uid(u)', 'kg.access': [{ uid: 'uid(g)' }] }], set: [revision('uid(g)')] }],
@@ -78,9 +79,11 @@ export type Root = Entity & { types?: string[] };
 // Resolve membership and every subsequent read at the same Dgraph timestamp.
 export function scoped<T>(userId: string, graphId: string, permission: 'read' | 'edit' | 'manage',
   work: (root: Root, read: Read, commit: (change: Change) => Promise<void>) => Promise<T>) {
-  const access = scope(userId, graphId, permission);
+  const access = scope('$user', '$graph', permission);
+  const variables = { $user: uuid.parse(userId), $graph: uuid.parse(graphId) };
   return transaction(async tx => {
-    const read: Read = body => tx.read(`{ ${access} ${body} }`);
+    const read: Read = body => tx.read(
+      `query scoped($user: string, $graph: string) { ${access} ${body} }`, variables);
     const { roots } = await read<{roots: Root[]}>(
       'roots(func: uid(g)) { uid types: kg.edgeTypes }');
     if (!roots.length) {
