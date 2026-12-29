@@ -1,9 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import type { Caller } from '../../models/caller';
+import type { User } from '../../models/user';
 import { GraphOperations, LookupError } from '../../operations/graph';
 
-export function registerGraphTools(server: McpServer, caller: Caller, graph: GraphOperations) {
+export function registerGraphTools(server: McpServer, caller: User, graph: GraphOperations) {
   server.registerTool('getNode', {
     annotations: { readOnlyHint: true, openWorldHint: false },
     description: 'Read one node by graph and node ID.',

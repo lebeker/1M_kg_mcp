@@ -1,12 +1,12 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
-import type { Caller } from '../../models/caller';
+import type { User } from '../../models/user';
 import { REACT_VERSION } from '../../config';
 import { definition, display } from '../../models/widget';
 import type { WidgetOperations } from '../../operations/widgets';
 import { uri, mimeType, html, csp } from '../apps/wrapper';
 
-export function registerWidgetTools(server: McpServer, caller: Caller, widgets: WidgetOperations) {
+export function registerWidgetTools(server: McpServer, caller: User, widgets: WidgetOperations) {
   server.registerResource('widget', uri, { mimeType, _meta: { ui: { csp } } }, async () => ({
     contents: [{ uri, mimeType, text: html, _meta: { ui: { csp } } }],
   }));

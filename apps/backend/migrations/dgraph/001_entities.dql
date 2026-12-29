@@ -1,0 +1,79 @@
+kg.userId: string @index(hash) @upsert .
+kg.access: [uid] @reverse .
+kg.graphId: string @index(hash) @upsert .
+kg.title: string .
+kg.description: string .
+kg.creationHash: string .
+kg.revision: string .
+kg.edgeTypes: [string] .
+kg.schema: string .
+kg.app: string .
+kg.app_url: string .
+kg.memberOf: uid @reverse .
+kg.nodeId: string @index(hash) .
+kg.kind: string @index(hash) .
+kg.label: string .
+kg.level: float @index(float) .
+kg.size: float .
+kg.weight: float .
+kg.x: float .
+kg.y: float .
+kg.z: float .
+kg.ring: int .
+kg.style: string .
+kg.link: string .
+kg.cited_by: int .
+kg.cited_by_source: string .
+kg.cited_by_at: string .
+kg.desc_rev: int .
+kg.extra: [uid] .
+kg.key: string @index(hash) .
+kg.text: string .
+kg.number: float .
+kg.flag: bool .
+kg.json: string .
+
+type User {
+  kg.userId
+  kg.access
+}
+type Graph {
+  kg.graphId
+  kg.title
+  kg.description
+  kg.creationHash
+  kg.revision
+  kg.edgeTypes
+  kg.schema
+  kg.app
+  kg.app_url
+  kg.extra
+}
+type Node {
+  kg.memberOf
+  kg.nodeId
+  kg.kind
+  kg.label
+  kg.description
+  kg.level
+  kg.size
+  kg.weight
+  kg.x
+  kg.y
+  kg.z
+  kg.ring
+  kg.style
+  kg.link
+  kg.cited_by
+  kg.cited_by_source
+  kg.cited_by_at
+  kg.desc_rev
+  kg.extra
+}
+type Property {
+  kg.key
+  kg.text
+  kg.number
+  kg.flag
+  kg.json
+}

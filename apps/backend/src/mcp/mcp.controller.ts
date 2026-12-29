@@ -1,9 +1,9 @@
-import { Controller, Inject, Post, Req, Res } from '@nestjs/common';
+import { Controller, Post, Req, Res } from '@nestjs/common';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
 import type { Request, Response } from 'express';
 import { MCP_PATH, MCP_SERVER } from '../config';
-import { CALLER, Caller } from '../models/caller';
+import { User } from '../models/user';
 import { GraphOperations } from '../operations/graph';
 import { WidgetOperations } from '../operations/widgets';
 import { registerTools } from './tools/index';
@@ -13,7 +13,7 @@ export class McpController {
   constructor(
     private readonly widgets: WidgetOperations,
     private readonly graph: GraphOperations,
-    @Inject(CALLER) private readonly caller: Caller,
+    private readonly caller: User,
   ) {}
 
   @Post()

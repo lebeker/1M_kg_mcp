@@ -1,14 +1,15 @@
 ---
 type: Design decision
 title: Platform architecture
-description: Application boundaries, graph operations and storage candidates.
+description: Application boundaries, graph operations and persistent storage.
 timestamp: 2026-12-24T11:09:17Z
 ---
 
 # Platform architecture
 
-Use a pnpm TypeScript monorepo with two applications. The React web app manages
-accounts, graphs and widgets. One NestJS backend has independent web API and
+Use a pnpm TypeScript monorepo with two applications. The React web app focuses on
+searching accessible graphs, inspecting evidence and exploring neighborhoods.
+It also provides account and widget controls as those features arrive. One NestJS backend has independent web API and
 MCP modules. Both use shared graph operations and permissions. Keep MCP free
 of web controllers and browser sessions so it can move to a separate process.
 
@@ -20,18 +21,16 @@ fragment and cloning a fragment into an independently editable graph.
 
 Web and MCP call shared operations for permissions and input binding.
 Models define the data and input schemas. MCP owns tool registration and
-the HTML wrapper. One NestJS storage provider implements the asynchronous
-`Storage` contract for both graph nodes and private widgets. M1 and M2 use
-`MemoryStorage`. M3 will select and implement persistent storage behind that contract.
+the HTML wrapper. Each operation receives only the repositories it needs.
+Graph lookup uses Nodes. Widget operations use Widgets and shared graph lookup.
+StorageModule also exports Users, Graphs, Memberships and Edges. The local
+server injects one configured User into both transports. Hosted requests
+remain blocked until per-request authentication is implemented.
 
-## Open storage choices
+## Persistent storage
 
-- PostgreSQL is a candidate for accounts, subscriptions, preferences and
-  component records. Provider-specific login profiles fit JSONB. See
-  [authentication and authorization](./authentication.md) for account linking.
-- Dgraph is the preferred candidate for knowledge graphs. The representation
-  of overlapping graphs, references, clone provenance and grants is open.
-- Evaluate vector search against the discovery workload before adding a
-  separate store such as LanceDB.
-
-The design assumes neither an organization hierarchy nor database row policies.
+PostgreSQL owns accounts and private widgets. Dgraph owns graph roots,
+memberships and content. Dgraph binds the requested graph through the
+caller's access edge and checks its role in the same Dgraph transaction.
+pgvector is installed for M5. See [M3](m3.md) for the schema, retry
+protocol, measurements and proposed reference model.

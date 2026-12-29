@@ -2,21 +2,22 @@ import 'reflect-metadata';
 import type { Request, Response, NextFunction } from 'express';
 import { Global, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { CALLER, Caller } from './models/caller';
-import { ALLOWED_ORIGINS, demoCaller, HOST, MCP_PATH, PORT } from './config';
+import { User } from './models/user';
+import { ALLOWED_ORIGINS, localCaller, HOST, MCP_PATH, PORT } from './config';
 import { McpModule } from './mcp/mcp.module';
+import { Users } from './storage/postgres/users';
 import { WebModule } from './web/web.module';
 
-export async function start(mcpOnly: boolean, port = PORT, caller: Caller | null = demoCaller) {
+export async function start(mcpOnly: boolean, port = PORT, caller: User | null = localCaller) {
   @Global()
   @Module({
     imports: mcpOnly ? [McpModule] : [McpModule, WebModule],
-    providers: [{ provide: CALLER, useValue: caller }],
-    exports: [CALLER],
+    providers: [{ provide: User, useValue: caller }],
+    exports: [User],
   })
-  class LocalDemoModule {}
+  class LocalModule {}
 
-  const app = await NestFactory.create(LocalDemoModule, { logger: ['error'] });
+  const app = await NestFactory.create(LocalModule, { logger: ['error'] });
   app.enableCors({ origin: ALLOWED_ORIGINS });
   app.use((req: Request, res: Response, next: NextFunction) => {
     if (!caller) return res.sendStatus(401);
@@ -26,13 +27,20 @@ export async function start(mcpOnly: boolean, port = PORT, caller: Caller | null
       return res.set('Allow', 'POST, OPTIONS').sendStatus(405);
     next();
   });
-  await app.listen(port, HOST);
-  return app;
+  try {
+    await app.init();
+    if (caller) await app.get(Users).register(caller.userId);
+    await app.listen(port, HOST);
+    return app;
+  } catch (error) {
+    await app.close();
+    throw error;
+  }
 }
 
 if (require.main === module) {
   start(process.argv.includes('--mcp-only'), PORT,
-    process.argv.includes('--hosted') ? null : demoCaller).then(async app => {
+    process.argv.includes('--hosted') ? null : localCaller).then(async app => {
     console.log('Listening at', await app.getUrl());
   });
 }
