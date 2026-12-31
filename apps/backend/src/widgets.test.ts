@@ -272,3 +272,25 @@ test('scoped graph props require evidence before any full graph read', async t =
   assert.deepEqual(selected.props, { map: await run('getGraph', graph) });
   assert.deepEqual((await run('displayWidget', { ...graph, ...full, subject })).props, selected.props);
 });
+
+test('different named roles may share one eligible paper in every binding mode', async t => {
+  const { run } = await widgetClient(t);
+  const subject = 'Magnetic orientation in migratory birds';
+  const graph = await run('createGraph', { title: 'Ornithology' });
+  const nodeId = randomUUID();
+  await run('createNode', { ...graph, node: {
+    nodeId, kind: 'publication', label: subject,
+    description: 'The primary publication is also the most cited publication', properties: {},
+  } });
+  const widget = await run('createWidget', { ...fixture, inputs: {
+    primary: { nodeType: 'publication', many: false, description: 'Primary publication' },
+    mostCited: { nodeType: 'publication', many: false, description: 'Most cited publication' },
+  } });
+  for (const request of [{ subject }, {}, { ...graph, nodeIds: [nodeId] },
+    { ...graph, bindings: { primary: nodeId, mostCited: nodeId } }]) {
+    const { props } = await run('displayWidget', { ...widget, ...request });
+    const pair = props as Record<string, { id: string }>;
+    assert.equal(pair.primary.id, nodeId);
+    assert.deepEqual(pair.mostCited, pair.primary);
+  }
+});

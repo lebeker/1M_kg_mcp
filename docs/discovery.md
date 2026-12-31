@@ -94,10 +94,17 @@ Automatic binding considers up to 50 M5 hits per query. With a subject,
 each typed input searches for the subject together with its own description.
 A candidate also needs a subject match on the same node. Only the node's
 own passages count, so a matching edge or neighbor cannot promote an
-unrelated endpoint. For single inputs with different descriptions, assign
-each node to the role that scored it highest. Discard ambiguous ties.
-Lists can overlap other inputs. These rankings estimate relevance and
-cannot establish the truth of claims in the data.
+unrelated endpoint. Inputs may share a node in every mode. The interface
+has no distinctness constraint.
+
+When several single inputs of one kind have different descriptions, check
+each description independently against the node as well. This keeps a
+strong subject match from filling an unsupported role. The description-only
+cutoff of 0.84 is empirical for the pinned M5 model. In the contrasting-role
+fixture the intended descriptions scored about 0.85 and the opposite
+descriptions about 0.83. No role takes a candidate away from another.
+The cutoff can miss paraphrases or admit unrelated hits. Rankings estimate
+relevance and cannot establish the truth of claims in the data.
 
 A graph input needs evidence for its description and, when supplied, the
 subject. The evidence can come from different records in the same graph.
@@ -142,3 +149,12 @@ All six views retained their own titles and summaries. The host read
 `ui://kg/widget.html` six times, so this run did not exercise HTML caching.
 The host's GET probe received the expected HTTP 405 from the POST-only MCP
 endpoint. Tool calls and resource reads succeeded.
+
+The overlap regression failed on `327a9c6` with `missingInputs: ["mostCited"]`.
+It now passes through MCP with a subject, descriptions alone, a selection
+and explicit bindings. The host check repeated the six calls above and
+opened a seventh view with two single publication inputs, “Primary
+publication” and “Most cited publication”. The synthetic paper explicitly
+described itself as both. A subject request delivered the same node ID to
+both props and rendered “Magnetic orientation in migratory birds” under
+each heading. This checks role reuse, not citation counting.

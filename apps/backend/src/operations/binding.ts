@@ -11,26 +11,10 @@ type Nodes = Awaited<ReturnType<NodeOperations['getNodes']>>;
 type Hit = { graphId: string; id: string; score: number };
 type Ranking = { name: string; spec: Inputs[string]; results: Hit[] };
 
-// Single-valued roles with different descriptions compete for the same node.
-// A tie supplies no evidence for choosing either role. Identical descriptions
-// (including a single and a list view of the same data) can share results.
-function separateRoles(groups: Ranking[]) {
-  const strongest = new Map<string, { score: number; description?: string }>();
-  for (const { spec, results } of groups) {
-    if ('graph' in spec || spec.many) continue;
-    for (const { graphId, id, score } of results) {
-      const key = graphId + id;
-      const best = strongest.get(key);
-      if (!best || score > best.score) strongest.set(key, { score, description: spec.description });
-      else if (score === best.score && spec.description !== best.description) best.description = undefined;
-    }
-  }
-  for (const group of groups) {
-    if ('graph' in group.spec || group.spec.many) continue;
-    group.results = group.results.filter(hit =>
-      strongest.get(hit.graphId + hit.id)?.description === group.spec.description);
-  }
-}
+// A shared subject can dominate the joint query even when the passage
+// provides weak evidence for the specific role. Check the description on
+// its own for repeated single-node kinds. Never compare two roles' scores.
+const roleEvidenceFloor = 0.84;
 
 export class MissingInputs extends LookupError {
   constructor(readonly missingInputs: string[]) {
@@ -102,6 +86,13 @@ export class InputResolver {
       return hits;
     };
 
+    const roles = new Map<string, Set<string>>();
+    for (const spec of Object.values(inputs)) {
+      if ('graph' in spec || spec.many) continue;
+      const descriptions = roles.get(spec.nodeType) ?? new Set<string>();
+      descriptions.add(spec.description);
+      roles.set(spec.nodeType, descriptions);
+    }
     const groups: Ranking[] = [];
     for (const [name, spec] of Object.entries(inputs)) {
       const kind = 'nodeType' in spec ? spec.nodeType : undefined;
@@ -116,9 +107,13 @@ export class InputResolver {
         const relevant = new Set((await rank(subject, kind)).map(key));
         results = results.filter(hit => relevant.has(key(hit)));
       }
+      if ('nodeType' in spec && !spec.many && roles.get(spec.nodeType)!.size > 1) {
+        const evidence = await rank(description, kind);
+        const supported = new Set(evidence.filter(h => h.score >= roleEvidenceFloor).map(h => h.graphId + h.id));
+        results = results.filter(hit => supported.has(hit.graphId + hit.id));
+      }
       groups.push({ name, spec, results });
     }
-    separateRoles(groups);
     const scope = graphId ?? bestGraph(groups.map(g => g.results));
     if (!scope) throw new MissingInputs(Object.keys(inputs));
 
