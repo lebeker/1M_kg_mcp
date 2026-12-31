@@ -26,14 +26,16 @@ pnpm test
 pnpm start
 ```
 
-Run `pnpm web` separately and open http://127.0.0.1:5186. Enter a graph UUID
-and a node UUID, or use `pnpm lookup <graphId> <nodeId>` through MCP.
+Run `pnpm web` separately and open http://127.0.0.1:5186. Search by question or
+topic, or use `pnpm lookup <graphId> <nodeId>` through MCP.
 Use `pnpm mcp` in place of `pnpm start` for MCP alone on port 41731.
 
 **Local use only.** All clients share the fixed local identity. The database
 starts empty. Use [M4 graph operations and exchange](docs/m4.md) to create,
 edit, traverse, import and export graphs through MCP or HTTP.
-M5 adds the search service and discovery web app.
+See [M5 search and discovery](docs/m5.md) for the MCP `search` tool,
+HTTP filters, browser checks and `pnpm search:rebuild`. The first search
+or test run needs network access to cache the embedding model.
 
 See [M3 setup and measurements](docs/m3.md) and the historical
 [M2 host verification](docs/m2.md).

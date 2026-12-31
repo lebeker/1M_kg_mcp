@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: pgvector/pgvector:0.8.1-pg17
+    image: postgres:17-bookworm
     environment:
       POSTGRES_USER: kg
       POSTGRES_PASSWORD: ${KG_PASSWORD:-local-kg}

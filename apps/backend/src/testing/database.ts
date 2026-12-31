@@ -29,6 +29,7 @@ if (require.main === module) {
       .filter(name => name.endsWith('.test.ts') && !['exchange.test.ts', 'storage.test.ts', 'testing/startup.test.ts'].includes(name))
       .map(name => join(output, name.replace(/\.ts$/, '.js')));
     if (tests.length) run('--test', ...tests);
+    if (process.argv.includes('--browser')) run(join(cwd, 'apps/web/discovery.test.mjs'));
     if (process.argv.includes('--bench')) run(join(output, 'testing/bench.js'));
     if (process.argv.includes('--bench-neighborhood')) run(join(output, 'testing/neighborhood-bench.js'));
   } finally {

@@ -9,6 +9,7 @@
     "web": "pnpm --filter web dev",
     "lookup": "pnpm --filter backend lookup",
     "test": "pnpm --filter backend test",
+    "search:rebuild": "pnpm --filter backend build && node apps/backend/dist/storage/rebuild.js",
     "db:migrate": "pnpm --filter backend db:migrate"
   }
 }

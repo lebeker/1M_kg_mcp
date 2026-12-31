@@ -47,6 +47,9 @@ export class GraphOperations {
         await this.graphs.create(caller.userId, { ...data, graphId, nodes: [], edges: [] });
         return { graphId };
       }),
+    getGraphOverview: operation(graph.extend({ offset: z.int().min(0).max(2147483647).default(0) }),
+      'Read graph title, description and 30 node summaries. Pass nextOffset as offset until null.', true,
+      async ({ userId }, { graphId, offset }) => required(await this.graphs.overview(userId, graphId, offset), 'Graph')),
     getGraph: operation(graph, 'Read a graph with its nodes and edges.', true, (caller, { graphId }) => this.load(caller, graphId)),
     updateGraph: operation(metadata, 'Replace graph metadata without changing nodes or edges.', false, async (caller, data) => {
       await this.graphs.update(caller.userId, data);

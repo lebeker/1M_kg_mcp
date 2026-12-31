@@ -34,11 +34,40 @@ kg.flag: bool .
 kg.date: datetime @index(day) .
 kg.json: string .
 
+kg.embedding: float32vector .
+kg.passages: [uid] .
+kg.position: int .
+kg.fingerprint: int .
+type SearchPassage {
+  kg.embedding
+  kg.position
+  kg.fingerprint
+}
+kg.vectorHash: string .
+kg.searchVersion: string .
+kg.fragmentOf: uid @reverse .
+kg.edgeId: string .
+kg.relation: string .
+kg.source: uid .
+kg.target: uid .
+
+type SearchFragment {
+  kg.fragmentOf
+  kg.edgeId
+  kg.relation
+  kg.source
+  kg.target
+  kg.passages
+  kg.vectorHash
+}
 type User {
   kg.userId
   kg.access
 }
 type Graph {
+  kg.passages
+  kg.vectorHash
+  kg.searchVersion
   kg.graphId
   kg.title
   kg.description
@@ -51,6 +80,8 @@ type Graph {
   kg.extra
 }
 type Node {
+  kg.passages
+  kg.vectorHash
   kg.memberOf
   kg.nodeId
   kg.kind

@@ -19,6 +19,12 @@ export class WebController {
     }
   }
 
+  @Get('search')
+  search(@Query() query: Record<string, string>) {
+    const number = (value: string) => typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+    return this.run('search', { ...query, offset: number(query.offset), pageSize: number(query.pageSize) });
+  }
+
   @Get('graphs')
   list() { return this.run('listGraphs', {}); }
 
@@ -30,6 +36,11 @@ export class WebController {
 
   @Get('graphs/:graphId/export')
   export(@Param() params: BodyData) { return this.run('exportGraph', params); }
+
+  @Get('graphs/:graphId/overview')
+  overview(@Param() params: BodyData, @Query('offset') offset?: string) {
+    return this.run('getGraphOverview', { ...params, offset: typeof offset === 'string' && /^\d+$/.test(offset) ? Number(offset) : offset });
+  }
 
   @Get('graphs/:graphId')
   graph(@Param() params: BodyData) { return this.run('getGraph', params); }

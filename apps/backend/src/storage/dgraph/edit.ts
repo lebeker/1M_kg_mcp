@@ -36,25 +36,30 @@ export async function updateGraph(userId: string, input: GraphDetails) {
   });
 }
 
-function removeNode(record: Entity, types: string[]) {
+type Indexed = Entity & { passages?: Ref[] };
+
+function removeNode(record: Indexed, types: string[]) {
   // Dgraph's wildcard only clears fields declared on the type. Dynamic relationships
   // have to be removed explicitly.
-  return [{ uid: record.uid }, ...(record.extra ?? []),
+  return [{ uid: record.uid }, ...(record.passages ?? []), ...(record.extra ?? []),
     ...types.map(type => ({ uid: record.uid, [predicate(type)]: null }))];
 }
 
 export function deleteGraph(owner: string, graphId: string) {
   return write(owner, graphId, 'manage', async (root, read) => {
-    const { graphs: [graph] } = await read<{graphs: (Entity & {users: Ref[]; nodes?: Entity[]})[]}>(`
+    const { graphs: [graph] } = await read<{graphs: (Indexed & {users: Ref[]; nodes?: Indexed[]; fragments?: Indexed[]})[]}>(`
       graphs(func: uid(g)) {
         extra: kg.extra { uid }
         users: ~kg.access { uid }
-        nodes: ~kg.memberOf { uid extra: kg.extra { uid } }
+        passages: kg.passages { uid }
+        fragments: ~kg.fragmentOf { uid passages: kg.passages { uid } }
+        nodes: ~kg.memberOf { uid passages: kg.passages { uid } extra: kg.extra { uid } }
       }`);
     return { delete: [
       ...graph.users.map(u => ({ uid: u.uid, 'kg.access': [{ uid: root.uid }] })),
       ...(graph.nodes ?? []).flatMap(n => removeNode(n, root.types ?? [])),
-      ...(graph.extra ?? []), { uid: root.uid },
+      ...(graph.extra ?? []), ...(graph.passages ?? []),
+      ...(graph.fragments ?? []).flatMap(f => [{ uid: f.uid }, ...(f.passages ?? [])]), { uid: root.uid },
     ] };
   });
 }
@@ -81,9 +86,9 @@ export function deleteNode(userId: string, graphId: string, nodeId: string) {
     const types = root.types ?? [];
     const incoming = types.map(type =>
       `~${predicate(type)} @filter(uid_in(kg.memberOf, uid(g))) { uid }`);
-    const { found: [target] } = await read<{ found: (Entity & Record<string, Ref[]>)[] }>(`
+    const { found: [target] } = await read<{ found: (Indexed & Record<string, Ref[]>)[] }>(`
       found(func: eq(kg.nodeId, ${uuidLiteral(nodeId)})) @filter(uid_in(kg.memberOf, uid(g))) {
-        uid extra: kg.extra { uid }
+        uid passages: kg.passages { uid } extra: kg.extra { uid }
         ${incoming.join('\n')}
       }`);
     if (!target) throw new Error('Node not found');

@@ -36,14 +36,16 @@ export function query<T>(query: string, variables: Record<string, string> = {}) 
   return request<T>('/query', { query, variables });
 }
 
+export type TransactionRead = <R>(query: string, variables?: Record<string, string>) => Promise<R>;
+
 export function transaction<T>(work: (tx: {
-  read<R>(query: string, variables: Record<string, string>): Promise<R>;
+  read: TransactionRead;
   commit(mutation: { set?: object[]; delete?: object[] }): Promise<void>;
 }) => Promise<T>, deadline?: AbortSignal) {
   return retry(async () => {
     let timestamp: number | undefined;
     return work({
-      async read<R>(query: string, variables: Record<string, string>) {
+      async read<R>(query: string, variables?: Record<string, string>) {
         const result = await post<R>(timestamp ? '/query?startTs=' + timestamp : '/query', { query, variables }, deadline);
         if (!result.timestamp || (timestamp && timestamp !== result.timestamp))
           throw new Error('Invalid Dgraph transaction timestamp');
@@ -60,10 +62,13 @@ export function transaction<T>(work: (tx: {
 type Predicate = { predicate: string; index?: boolean; reverse?: boolean; upsert?: boolean };
 
 export async function checkSchema() {
+  const search = ['kg.passages', 'kg.embedding', 'kg.position', 'kg.fingerprint', 'kg.vectorHash', 'kg.searchVersion'];
   const { schema = [] } = await query<{schema?: Predicate[]}>(
-    'schema(pred: [kg.userId, kg.graphId, kg.nodeId, kg.memberOf, kg.access, kg.revision, kg.date]) { index reverse upsert }');
+    `schema(pred: [kg.userId, kg.graphId, kg.nodeId, kg.memberOf, kg.access, kg.revision, kg.date,
+      kg.fragmentOf, ${search.join(', ')}]) { index reverse upsert }`);
   const predicates = new Map(schema.map(field => [field.predicate, field]));
-  if (!predicates.get('kg.date')?.index || !predicates.has('kg.revision') || !['kg.userId', 'kg.graphId'].every(key => predicates.get(key)?.index && predicates.get(key)?.upsert)
+  if (!search.every(key => predicates.has(key)) || !predicates.get('kg.fragmentOf')?.reverse
+    || !predicates.get('kg.date')?.index || !predicates.has('kg.revision') || !['kg.userId', 'kg.graphId'].every(key => predicates.get(key)?.index && predicates.get(key)?.upsert)
     || !predicates.get('kg.nodeId')?.index || !predicates.get('kg.memberOf')?.reverse
     || !predicates.get('kg.access')?.reverse)
     throw new Error('Missing Dgraph schema. Run pnpm db:migrate');
