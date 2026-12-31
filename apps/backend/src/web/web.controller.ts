@@ -37,6 +37,11 @@ export class WebController {
   @Get('graphs/:graphId/export')
   export(@Param() params: BodyData) { return this.run('exportGraph', params); }
 
+  @Get('graphs/:graphId/overview')
+  overview(@Param() params: BodyData, @Query('offset') offset?: string) {
+    return this.run('getGraphOverview', { ...params, offset: typeof offset === 'string' && /^\d+$/.test(offset) ? Number(offset) : offset });
+  }
+
   @Get('graphs/:graphId')
   graph(@Param() params: BodyData) { return this.run('getGraph', params); }
 

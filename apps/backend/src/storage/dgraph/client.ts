@@ -62,10 +62,12 @@ export function transaction<T>(work: (tx: {
 type Predicate = { predicate: string; index?: boolean; reverse?: boolean; upsert?: boolean };
 
 export async function checkSchema() {
+  const search = ['kg.passages', 'kg.embedding', 'kg.position', 'kg.fingerprint', 'kg.vectorHash', 'kg.searchVersion'];
   const { schema = [] } = await query<{schema?: Predicate[]}>(
-    'schema(pred: [kg.userId, kg.graphId, kg.nodeId, kg.memberOf, kg.access, kg.revision, kg.date, kg.embedding, kg.fragmentOf, kg.searchVersion]) { index reverse upsert }');
+    `schema(pred: [kg.userId, kg.graphId, kg.nodeId, kg.memberOf, kg.access, kg.revision, kg.date,
+      kg.fragmentOf, ${search.join(', ')}]) { index reverse upsert }`);
   const predicates = new Map(schema.map(field => [field.predicate, field]));
-  if (!predicates.has('kg.embedding') || !predicates.has('kg.searchVersion') || !predicates.get('kg.fragmentOf')?.reverse
+  if (!search.every(key => predicates.has(key)) || !predicates.get('kg.fragmentOf')?.reverse
     || !predicates.get('kg.date')?.index || !predicates.has('kg.revision') || !['kg.userId', 'kg.graphId'].every(key => predicates.get(key)?.index && predicates.get(key)?.upsert)
     || !predicates.get('kg.nodeId')?.index || !predicates.get('kg.memberOf')?.reverse
     || !predicates.get('kg.access')?.reverse)

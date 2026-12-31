@@ -5,7 +5,7 @@ import type { Edge } from '../../models/edge';
 import type { NodeRecord } from '../../models/node';
 import { query, request } from './client';
 import { ensureRelations, predicate, uuidLiteral } from './predicates';
-import { revision, scoped, user } from './access';
+import { readScope, revision, scoped, user } from './access';
 import { decode, encode, edgeProperties, facets, facetText, readText, graphFields, nodeFields, selection } from './properties';
 
 const blank = (id: string) => '_:n' + id.replaceAll('-', '');
@@ -82,9 +82,9 @@ export function decodeEdge(fromNodeId: string, type: string, target: Target): Ed
     direction: target[key + '|direction'] as Edge['direction'], properties: edgeProperties(key, target) };
 }
 
-export function relations(types: string[], includeFacets: boolean, fields = '') {
+export function relations(types: string[], includeFacets: boolean) {
   return types.map(type => `${predicate(type)} @filter(uid_in(kg.memberOf, uid(g)))
-    ${includeFacets ? '@facets' + fields : ''} { nodeId: kg.nodeId }`).join('\n');
+    ${includeFacets ? '@facets' : ''} { nodeId: kg.nodeId }`).join('\n');
 }
 
 const uuid = z.uuid().lowercase();
@@ -107,6 +107,23 @@ export async function readNodes(userId: string, graphId: string, ids: string[]) 
     }
   });
   return nodes;
+}
+
+export async function overview(userId: string, graphId: string, offset: number) {
+  const pageSize = 30;
+  type Page = Pick<Graph, 'title'|'description'> & { nodes?: Pick<Row, 'nodeId'|'kind'|'label'>[] };
+  const { pages: [page] } = await query<{ pages: Page[] }>(`{
+    ${readScope(userId, graphId)}
+    pages(func: uid(g)) {
+      title: kg.title description: kg.description
+      nodes: ~kg.memberOf(first: ${pageSize + 1}, offset: ${offset}) {
+        nodeId: kg.nodeId kind: kg.kind label: kg.label
+      }
+    }
+  }`);
+  if (!page) return;
+  const { nodes = [], ...metadata } = page;
+  return { ...metadata, nodes: nodes.slice(0, pageSize), nextOffset: nodes.length > pageSize ? offset + pageSize : null };
 }
 
 export async function readGraph(userId: string, graphId: string): Promise<Graph | undefined> {

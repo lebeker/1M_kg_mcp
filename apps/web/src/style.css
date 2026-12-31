@@ -40,3 +40,5 @@ dd { margin: 0 }
   dl div { display: block }
   header span { text-align: right }
 }
+header select { width: auto; margin: 0 }
+@media (max-width: 680px) { header { flex-wrap: wrap } header span { display: none } }

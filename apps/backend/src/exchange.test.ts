@@ -27,7 +27,7 @@ test('MCP advertises every graph and widget tool', async t => {
   const names = (await client.listTools()).tools.map(tool => tool.name).sort();
   const crud = ['Graph', 'Node', 'Edge', 'Widget'].flatMap(model =>
     ['create', 'get', 'update', 'delete'].map(verb => verb + model));
-  assert.deepEqual(names, [...crud, 'search', 'listGraphs', 'getNeighborhood', 'addBatch',
+  assert.deepEqual(names, [...crud, 'search', 'listGraphs', 'getGraphOverview', 'getNeighborhood', 'addBatch',
     'importGraph', 'exportGraph', 'displayWidget'].sort());
 });
 

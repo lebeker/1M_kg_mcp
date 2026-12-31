@@ -63,11 +63,13 @@ try {
     console.log(size, 'nodes, first result ms', Math.round(performance.now() - before));
     assert.match(await page.locator('article').innerText(), /magnetic field/);
     assert.doesNotMatch(await page.content(), /Private migration/);
-    const results = page.url();
+    const key = await match.getAttribute('id');
+    await match.scrollIntoViewIfNeeded();
+    const top = await page.evaluate(() => scrollY);
     await match.focus();
     const clicked = performance.now();
     await match.press('Enter');
-    await page.getByText('studies (out)').last().waitFor();
+    await page.getByText('studies (toward source)').last().waitFor();
     await page.locator('article').nth(1).waitFor();
     console.log(size, 'nodes, neighborhood ms', Math.round(performance.now() - clicked));
     assert.equal(await page.locator('h1').innerText(), (await lookup(base, graphId, a)).node.title);
@@ -79,10 +81,9 @@ try {
     await page.reload();
     await page.getByRole('heading', { name: 'European robin' }).waitFor();
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.goBack();
-    await page.goBack();
-    await match.waitFor();
-    assert.equal(page.url(), results);
+    await page.getByText('← Back to results').click();
+    await page.waitForFunction(({ key, top }) => document.activeElement.id === key && Math.abs(scrollY - top) < 3, { key, top });
+    assert.equal(await page.getByLabel('Show').inputValue(), 'fragment');
     if (size > 2) {
       const warm = performance.now();
       await page.reload();
@@ -104,6 +105,51 @@ try {
       assert.equal(await page.getByLabel('Node kind').inputValue(), 'study');
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
+  }
+  let wholeGraph = false;
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/api/graphs/' + graphId) wholeGraph = true;
+  });
+  await page.goto(url + '?query=Field+observations&category=graph');
+  const graphHit = page.locator('article h2 a', { hasText: 'Field observations' });
+  await graphHit.waitFor();
+  for (const action of [() => graphHit.click(), () => page.reload(), () => page.getByText('Next →').click()]) {
+    const response = page.waitForResponse(r => r.url().includes('/overview?'));
+    const before = performance.now();
+    await action();
+    await page.locator('main > p a').first().waitFor();
+    const elapsed = Math.round(performance.now() - before);
+    const body = await (await response).body();
+    const { nodes, nextOffset } = JSON.parse(body);
+    assert.equal(nodes.length, 30);
+    assert.ok(nodes.every(n => Object.keys(n).sort().join() === 'kind,label,nodeId'));
+    assert.ok(body.length < 8192);
+    console.log('graph overview', { nextOffset, bytes: body.length, ms: elapsed });
+    assert.equal(wholeGraph, false);
+  }
+  assert.equal(new URL(page.url()).searchParams.get('page'), '30');
+  assert.equal((await fetch(base + '/api/graphs/' + hidden.graphId + '/overview')).status, 404);
+  await page.goto(url);
+  for (const [locale, question, show, expand, back, topic] of [
+    ['uk', 'Запитання або тема', 'Показати', 'Розгорнути на два кроки', 'До результатів', 'Як перелітні птахи використовують магнітне поле Землі?'],
+    ['ru', 'Вопрос или тема', 'Показать', 'Развернуть на два шага', 'К результатам', 'Как перелётные птицы используют магнитное поле Земли?'],
+  ]) {
+    await page.locator('header select').selectOption(locale);
+    await page.getByLabel(question).fill(topic);
+    await page.getByLabel(show).selectOption('fragment');
+    await page.getByLabel(question).press('Enter');
+    const hit = page.locator('article h2 a', { hasText: 'Magnetic orientation' });
+    await hit.click();
+    await page.getByText(expand).click();
+    await page.getByRole('link', { name: 'European robin' }).last().click();
+    await page.reload();
+    await page.getByRole('heading', { name: 'European robin' }).waitFor();
+    await page.getByText(back).click();
+    await hit.waitFor();
+    assert.equal(await page.locator('html').getAttribute('lang'), locale);
+    assert.equal(await page.getByLabel(question).inputValue(), topic);
+    assert.equal(await page.locator('header select').inputValue(), locale);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
   await page.goto(url + '?open=' + hidden.graphId + '&node=' + a);
   await page.getByRole('alert').waitFor();

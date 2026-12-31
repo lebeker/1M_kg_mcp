@@ -1,16 +1,17 @@
 import { Injectable } from '@nestjs/common';
-import { fragmentDocument, graphDocument, nodeDocument, SearchRequest } from '../../models/search';
+import { edgePassages, fragmentDocument, graphDocument, nodeDocument, nodePassages, passages, SearchRequest } from '../../models/search';
 import { embed } from '../embeddings';
 import { query, transaction, TransactionRead } from './client';
 import { readScope, Ref } from './access';
-import { decodeEdge, Row, Target } from './graph';
+import { decodeEdge, decodeNode, Row, Target } from './graph';
+import { decode, graphFields, nodeFields, selection } from './properties';
 import { predicate } from './predicates';
-import { nodeText, refresh, version } from './vectors';
+import { fingerprint, nodeText, refresh, version } from './vectors';
 
 type Scope = Ref & { graphId: string; title: string; description: string; revision: string; stamp?: string };
 type Member = Ref & Pick<Row, 'nodeId'|'kind'|'label'|'description'>;
 type FragmentHit = { owner: Ref; edgeId: string; relation: string; source: Member; target: Member };
-type Hit = Ref & { score: number } & (FragmentHit | (Member & { parent: Ref }) | {});
+type Hit = Ref & { score: number; best: { position: number }[] } & (FragmentHit | (Member & { parent: Ref }) | {});
 
 // Scope the UID set before scoring. A global similar_to(k) with @filter
 // loses matches when a closer neighbor belongs to another graph.
@@ -24,10 +25,18 @@ function ranking(access: string, { category, kind }: SearchRequest, limit: numbe
     ? 'var(func: uid(g)) { n as ~kg.memberOf ' + (kind ? '@filter(eq(kg.kind,$kind))' : '') + ' }' : '';
   const fragments = include('fragment') ? `var(func: uid(g)) { f as ~kg.fragmentOf
     ${kind ? '@filter(uid_in(kg.source,uid(n)) OR uid_in(kg.target,uid(n)))' : ''} }` : '';
-  return `query search($v: float32vector${kind ? ', $kind: string' : ''}) {
+  return `query search($hash: int, $v: float32vector${kind ? ', $kind: string' : ''}) {
     ${access} ${members} ${fragments}
-    var(func: uid(${ids.join(',')})) { vector as kg.embedding score as math(vector dot $v) }
-    hits(func: uid(score), orderdesc: val(score), first: ${limit}) @filter(ge(val(score),0.4)) {
+    var(func: uid(${ids.join(',')})) {
+      kg.passages {
+        vector as kg.embedding hash as kg.fingerprint
+        similarity as math(cond(hash == $hash, 1.0, vector dot $v))
+      }
+      score as max(val(similarity))
+    }
+    hits(func: uid(score), orderdesc: val(score), first: ${limit}) @filter(ge(val(score),0.81)) {
+      best: kg.passages(orderdesc: val(similarity), first: 1) { position: kg.position }
+      ${selection([...nodeFields, ...graphFields])}
       ${nodeText} score: val(score) parent: kg.memberOf { uid }
       owner: kg.fragmentOf { uid } edgeId: kg.edgeId relation: kg.relation
       source: kg.source { ${nodeText} } target: kg.target { ${nodeText} }
@@ -36,8 +45,12 @@ function ranking(access: string, { category, kind }: SearchRequest, limit: numbe
 }
 
 async function results(read: TransactionRead, scopes: Scope[], access: string, input: SearchRequest) {
-  const [vector] = await embed([input.query]);
-  const vars: Record<string, string> = { $v: JSON.stringify(vector) };
+  // For how-questions embed the topic, keeping the original for literal matches.
+  const topic = input.query.endsWith('?')
+    ? input.query.replace(/^(?:how (?:do|does|did)|як|как)\s+/iu, '').replace(/\?+$/, '').trimEnd()
+    : input.query;
+  const [vector] = await embed([topic || input.query], 'query');
+  const vars: Record<string, string> = { $hash: String(fingerprint(input.query)), $v: JSON.stringify(vector) };
   if (input.kind) vars.$kind = input.kind;
   const end = input.offset + input.pageSize;
   let limit = Math.min(end + 1, 2147483647);
@@ -58,15 +71,26 @@ async function results(read: TransactionRead, scopes: Scope[], access: string, i
   // Read labels and directions directly from the canonical M4 edge facets.
   const blocks = page.map((h,i) => 'owner' in h ? `
     edge${i}(func: uid(${h.source.uid})) {
-      ${predicate(h.relation)} @filter(uid(${h.target.uid})) @facets(edgeId,label,direction) { nodeId: kg.nodeId }
+      ${predicate(h.relation)} @filter(uid(${h.target.uid})) @facets { nodeId: kg.nodeId }
     }` : '').join('');
   const links = blocks ? await read<Record<string, Record<string, Target[]>[]>>('{' + blocks + '}') : {};
   return {
     results: page.map((h,i) => {
       const root = graph(h);
-      const doc = 'owner' in h ? fragmentDocument(decodeEdge(h.source.nodeId, h.relation,
-        links['edge'+i][0][predicate(h.relation)][0]), h.source, h.target) :
-        'parent' in h ? nodeDocument(h) : graphDocument(root);
+      const position = h.best[0].position;
+      let doc;
+      if ('owner' in h) {
+        const target = links['edge' + i][0][predicate(h.relation)][0];
+        const edge = decodeEdge(h.source.nodeId, h.relation, target);
+        doc = fragmentDocument(edge, h.source, h.target);
+        if (position) doc.evidence.excerpt = edgePassages(edge, h.source, h.target)[position];
+      } else if ('parent' in h) {
+        doc = nodeDocument(h);
+        if (position) doc.evidence.excerpt = nodePassages(decodeNode({ ...h }))[position];
+      } else {
+        doc = graphDocument(root);
+        if (position) doc.evidence.excerpt = passages([root.title, root.description], decode({ ...h }, graphFields))[position];
+      }
       return { graphId: root.graphId, graphTitle: root.title, ...doc, score: Math.min(1, h.score) };
     }),
     nextOffset: hits.length > end ? end : null,
