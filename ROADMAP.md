@@ -10,8 +10,11 @@ in [PR #4](https://github.com/lebeker/1M_kg_mcp/pull/4). See the
 [neighborhood benchmarks](docs/benchmarks/neighborhood.md) for traversal and
 pagination results.
 
-**M5 implemented.** [Search and discovery](docs/m5.md) includes the shared
-search operation, index maintenance, browser and verification results.
+**M5 complete.** [Search and discovery](docs/m5.md) passed verification in
+[PR #7](https://github.com/lebeker/1M_kg_mcp/pull/7). Stage 2 is complete.
+The [search storage decision](docs/search-storage.md) records why the original
+pgvector plan was replaced by authorization-scoped Dgraph scoring and the
+limits of the measurements.
 
 Each stage ends with a working result that the next stage can build on.
 
@@ -90,7 +93,7 @@ relationships. Keep synthetic fixtures confined to tests.
 reads the same graph, applies an edit and returns the resulting neighborhood.
 Round-trip a `kg/1` document and verify a rejected batch leaves no partial writes.
 
-### M5 · Search and discovery · requires M4
+### M5 · Search and discovery · complete (requires M4)
 
 Budget the search service and web app separately. Both can start after M4
 once they agree on result fields, evidence, pagination and access rules.
@@ -100,8 +103,11 @@ Stage 2 requires both deliverables.
 
 - Serve the same ranked results, evidence and pagination through MCP and
   the web app’s HTTP API.
-- Generate embeddings and query a real vector index. Specify when creates,
-  edits and deletions become searchable and how to rebuild the index.
+- Generate multilingual passage embeddings and score the authorized subset
+  in Dgraph. Specify when creates, edits and deletions become searchable and
+  how to rebuild the index. The [storage decision](docs/search-storage.md)
+  replaces the original pgvector/ANN direction; it does not change the search
+  and discovery requirements.
 - Search graphs, fragments and nodes. Apply caller permissions, graph scope
   and type constraints before ranking. Include match evidence and return
   an explicit empty result when nothing fits.

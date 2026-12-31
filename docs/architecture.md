@@ -46,6 +46,8 @@ remain blocked until per-request authentication is implemented.
 PostgreSQL owns accounts and private widgets. Dgraph owns graph roots,
 memberships and content. Dgraph binds the requested graph through the
 caller's access edge and checks its role in the same Dgraph transaction.
-[M5 search](m5.md) stores embeddings in Dgraph and scores the authorized
-subset with exact DQL vector math. See [M3](m3.md) for the schema, retry
+[M5 search](m5.md) stores passage embeddings in Dgraph and scores the authorized
+subset with exact DQL vector math. This supersedes the original pgvector plan;
+the [search storage decision](search-storage.md) records the alternatives,
+measurements, rationale and limits. See [M3](m3.md) for the schema, retry
 protocol, measurements and proposed reference model.

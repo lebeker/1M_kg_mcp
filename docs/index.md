@@ -18,4 +18,5 @@ tracks delivery stages. Deferred ideas stay with their design notes.
 - [M3 persistent storage](./m3.md) — Run the databases and repeat the restart test.
 - [M4 graph operations and exchange](./m4.md) — Use MCP and HTTP to edit, traverse and exchange graphs.
 - [Neighborhood benchmarks](./benchmarks/neighborhood.md) — Compare traversal strategies and measure cursor paging.
+- [M5 search storage decision](./search-storage.md) — Why Dgraph replaced pgvector, benchmark history and scaling limits.
 - [M5 search and discovery](m5.md) — Search, index maintenance and browser verification.
