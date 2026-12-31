@@ -19,4 +19,3 @@ tracks delivery stages. Deferred ideas stay with their design notes.
 - [M4 graph operations and exchange](./m4.md) — Use MCP and HTTP to edit, traverse and exchange graphs.
 - [Neighborhood benchmarks](./benchmarks/neighborhood.md) — Compare traversal strategies and measure cursor paging.
 - [M5 search and discovery](m5.md) — Search, index maintenance and browser verification.
-- [Vector benchmarks](./benchmarks/vectors.md) — Compare scoped recall, latency, disk usage and refresh costs.

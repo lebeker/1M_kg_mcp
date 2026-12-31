@@ -51,9 +51,6 @@ test('empty stack, persistent graph, roles, widget, interrupted creation and ful
     "SELECT to_regclass('graphs') AS graphs, to_regclass('graph_members') AS memberships"
   )).rows, [{ graphs: null, memberships: null }]);
   assert.deepEqual(await query('{ roots(func: has(kg.graphId)) { uid } }'), { roots: [] });
-  assert.deepEqual((await sql.query(
-    "SELECT to_regclass('search_graphs') AS graphs, to_regclass('search_records') AS records"
-  )).rows, [{ graphs: null, records: null }]);
   await first.get(Users).register(viewer);
   await first.get(Users).register(editor);
   await first.get(Graphs).create(owner, graph);

@@ -11,7 +11,7 @@ function compose(...args: string[]) {
   return execFileSync('docker', ['compose', '-p', project, ...args], { cwd, env, encoding: 'utf8' });
 }
 
-function main() {
+if (require.main === module) {
   try {
     compose('up', '-d', '--wait');
     const port = (service: string, internal: string) =>
@@ -23,10 +23,6 @@ function main() {
     run('--test', join(output, 'testing/startup.test.js'));
     run(join(output, 'storage/migrate.js'));
     run(join(output, 'storage/migrate.js'));
-    if (process.argv.includes('--bench-vectors')) {
-      run(join(cwd, 'apps/backend/benchmarks/vectors.cjs'));
-      return;
-    }
     run('--test', join(output, 'exchange.test.js'));
     run('--test', join(output, 'storage.test.js'));
     const tests = readdirSync('src', { recursive: true, encoding: 'utf8' })
@@ -40,5 +36,3 @@ function main() {
     compose('down', '-v', '--timeout', '5');
   }
 }
-
-if (require.main === module) main();
