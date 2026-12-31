@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -41,8 +42,27 @@ try {
     nodes: [{ id: a, kind: 'study', label: 'Private migration' }], edges: [],
   }, await other.getUrl());
   await fetch((await other.getUrl()) + '/api/search?query=migration');
+  const sample = JSON.parse(readFileSync(new URL('../../examples/publications.json', import.meta.url)));
+  async function register(name, input) {
+    const response = await fetch(base + '/api/widgets', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ ...sample, name, inputs: { papers: { ...input, description: name } } }),
+    });
+    assert.equal(response.status, 201);
+    return (await response.json()).widgetId;
+  }
+  const widgetId = await register('Studies', { nodeType: 'study', many: true });
+  await register('Species', { nodeType: 'species', many: true });
+  await register('Atlas', { graph: true });
   const page = await browser.newPage();
   page.setDefaultTimeout(45000);
+  await page.goto(url + '?open=' + graphId);
+  await page.getByText('Atlas', { exact: true }).first().waitFor();
+  assert.deepEqual(await page.locator('summary').allTextContents(), ['Atlas']);
+  await page.goto(url + '?open=' + graphId + '&node=' + a);
+  await page.locator('summary').click();
+  assert.deepEqual(await page.locator('summary').allTextContents(), ['Studies']);
+  assert.deepEqual(JSON.parse(await page.locator('details code').innerText()), { widgetId, graphId, nodeIds: [a] });
   const query = 'How do birds navigate during migration?';
   for (const size of [2, 5002]) {
     if (size > 2) {
@@ -71,6 +91,8 @@ try {
     await match.press('Enter');
     await page.getByText('studies (toward source)').last().waitFor();
     await page.locator('article').nth(1).waitFor();
+    await page.locator('summary').first().waitFor();
+    assert.deepEqual(await page.locator('summary').allTextContents(), ['Species', 'Studies']);
     console.log(size, 'nodes, neighborhood ms', Math.round(performance.now() - clicked));
     assert.equal(await page.locator('h1').innerText(), (await lookup(base, graphId, a)).node.title);
     assert.equal(await page.locator('dd a').getAttribute('href'), 'https://example.org/notes');

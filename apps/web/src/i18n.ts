@@ -1,4 +1,5 @@
 const en = {
+  widgets: 'Compatible widgets', noWidgets: 'No widgets match this selection.', display: 'Use these arguments with displayWidget in MCP.',
   language: 'Language', home: 'Knowledge graph', workspace: 'Local workspace',
   results: 'Search results', empty: 'No matches. Try another topic or broaden the filters.',
   unavailable: 'This record is unavailable.', changed: 'The graph changed. Reload to try again.',
@@ -15,6 +16,7 @@ const en = {
   in: 'toward target', out: 'toward source', both: 'both directions', undirected: 'undirected',
 };
 const uk: typeof en = {
+  widgets: 'Сумісні віджети', noWidgets: 'Немає віджетів для вибраних даних.', display: 'Передайте ці аргументи до displayWidget у MCP.',
   language: 'Мова', home: 'Граф знань', workspace: 'Локальний простір',
   results: 'Результати пошуку', empty: 'Збігів немає. Спробуйте іншу тему або розширте фільтри.',
   unavailable: 'Цей запис недоступний.', changed: 'Граф змінився. Оновіть сторінку.',
@@ -31,6 +33,7 @@ const uk: typeof en = {
   in: 'до цілі', out: 'до джерела', both: 'в обох напрямках', undirected: 'без напрямку',
 };
 const ru: typeof en = {
+  widgets: 'Совместимые виджеты', noWidgets: 'Нет виджетов для выбранных данных.', display: 'Передайте эти аргументы в displayWidget в MCP.',
   language: 'Язык', home: 'Граф знаний', workspace: 'Локальное пространство',
   results: 'Результаты поиска', empty: 'Совпадений нет. Попробуйте другую тему или расширьте фильтры.',
   unavailable: 'Эта запись недоступна.', changed: 'Граф изменился. Обновите страницу.',

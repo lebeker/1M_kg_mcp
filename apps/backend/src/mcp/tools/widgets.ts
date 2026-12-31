@@ -1,3 +1,4 @@
+import { MissingInputs } from '../../operations/binding';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { User } from '../../models/user';
 import { display } from '../../models/widget';
@@ -10,11 +11,18 @@ export function registerWidgetTools(server: McpServer, caller: User, widgets: Wi
   }));
   server.registerTool('displayWidget', {
     annotations: { readOnlyHint: true, openWorldHint: false },
-    description: 'Display a widget using named node IDs or arrays of IDs in one graph.',
+    description: 'Display by subject (optional graphId), graphId with optional nodeIds, or graphId with named bindings. With only widgetId, search by input descriptions.',
     inputSchema: display,
     _meta: { ui: { resourceUri: uri } },
   }, async request => {
-    const result = await widgets.resolve(caller, request);
+    let result;
+    try {
+      result = await widgets.resolve(caller, request);
+    } catch (error) {
+      if (!(error instanceof MissingInputs)) throw error;
+      return { isError: true, content: [{ type: 'text', text: error.message }],
+        structuredContent: { missingInputs: error.missingInputs } };
+    }
     return { content: [{ type: 'text', text: 'Resolved widget ' + request.widgetId }],
       structuredContent: result };
   });

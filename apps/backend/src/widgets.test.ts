@@ -84,6 +84,16 @@ test('a widget cannot access nodes outside the caller grants', async t => {
   assert.equal(denied.isError, true);
   assert.match(JSON.stringify(denied.content), /Node not found/);
   assert.equal(denied.structuredContent, undefined);
+  const scoped = await client.callTool({ name: 'displayWidget', arguments: {
+    widgetId: result.structuredContent?.widgetId, graphId: materials, subject: 'Ageing of steel components',
+  } });
+  assert.equal(scoped.isError, true);
+  assert.deepEqual(scoped.structuredContent, { missingInputs: ['papers'] });
+  const deniedSelection = await client.callTool({ name: 'listWidgets', arguments: {
+    graphId: materials, nodeIds: [P3],
+  } });
+  assert.equal(deniedSelection.isError, true);
+  assert.doesNotMatch(JSON.stringify(deniedSelection), /Ageing of steel/);
 });
 
 test('private widget lookup is scoped to the owner in the shared catalog', async t => {
@@ -95,6 +105,8 @@ test('private widget lookup is scoped to the owner in the shared catalog', async
   const { widgetId } = await widgets.create(owner, fixture);
   assert.equal((await widgets.get(owner, widgetId)).widgetId, widgetId);
   await assert.rejects(widgets.get(restricted, widgetId), /Widget not found/);
+  const catalog = await widgets.operations.listWidgets.execute(restricted, {});
+  assert.doesNotMatch(JSON.stringify(catalog), new RegExp(widgetId));
 });
 
 test('one scoped batch resolves multiple widget inputs and rejects partial results', async t => {
@@ -120,9 +132,63 @@ test('one scoped batch resolves multiple widget inputs and rejects partial resul
   papers.reverse();
   const { props } = await resolve(papers);
   assert.equal(calls.mock.callCount(), 1);
-  assert.ok(!Array.isArray(props.subject));
+  assert.ok(props.subject && 'id' in props.subject);
   assert.ok(Array.isArray(props.papers));
   assert.equal(props.subject.id, T1);
   assert.deepEqual(props.papers.map(node => node.id), papers);
   await assert.rejects(resolve([papers[0], P3]), /Node not found/);
+});
+
+test('discover and display the same private widget by selection and subject', async t => {
+  const app = await start(false, 0, { userId: randomUUID() });
+  const client = new Client({ name: 'binding-test', version: '1' });
+  t.after(async () => { await client.close(); await app.close(); });
+  const base = await app.getUrl();
+  await client.connect(new StreamableHTTPClientTransport(new URL('/mcp', base)));
+  const call = async (name: string, args: Record<string, unknown>) =>
+    CallToolResultSchema.parse(await client.callTool({ name, arguments: args }));
+  async function run(name: string, args: Record<string, unknown>) {
+    const result = await call(name, args);
+    assert.ok(!result.isError && result.structuredContent, JSON.stringify(result.content));
+    return result.structuredContent;
+  }
+  const { graphId } = await run('importGraph', { document: {
+    meta: { schema: 'kg/1', title: 'Biology', app: 'viewer', requires: { tools: ['viewer'] } },
+    nodes: [
+      { id: T1, kind: 'topic', label: 'Cellular ageing in yeast' },
+      { id: P1, kind: 'publication', label: 'Replicative lifespan in budding yeast', desc: 'Counts the buds produced by individual yeast cells over their lifetime.' },
+      { id: P2, kind: 'publication', label: 'Yeast fermentation temperatures' },
+    ], edges: [{ from: T1, to: P1, label: 'cites' }],
+  } });
+  const steel = await run('createGraph', { title: 'Materials' });
+  await run('createNode', { ...steel, node: { nodeId: P3, kind: 'publication', label: 'Ageing of steel components', properties: {} } });
+  const widget = await run('createWidget', fixture);
+  const topic = { nodeType: 'topic', many: false, description: 'Cellular ageing in yeast' };
+  const single = await run('createWidget', { ...fixture, name: 'Topic', inputs: { topic } });
+  const full = await run('createWidget', { ...fixture, name: 'Graph', inputs: { map: { graph: true, description: 'Biology' } } });
+  const selection = { graphId, nodeIds: [P1] };
+  const expected = { widgets: [{ ...widget, name: fixture.name, inputs: fixture.inputs, dependencies: fixture.dependencies }] };
+  assert.deepEqual(await run('listWidgets', selection), expected);
+  assert.deepEqual(await (await fetch(base + '/api/widgets?graphId=' + graphId + '&nodeIds=' + P1)).json(), expected);
+  const subject = 'What do we have on cellular ageing in yeast?';
+  const papers = async (input: Record<string, unknown>) => {
+    const { props } = await run('displayWidget', { ...widget, ...input });
+    return (props as { papers: { id: string }[] }).papers.map(p => p.id);
+  };
+  assert.deepEqual(await papers(selection), [P1]);
+  const ranked = await papers({ subject });
+  assert.equal(ranked[0], P1);
+  assert.ok(ranked.every(id => id === P1 || id === P2));
+  assert.deepEqual(await papers({ subject, ...steel }), [P3]);
+  const { props } = await run('displayWidget', { ...single, subject });
+  assert.equal((props as { topic: { id: string } }).topic.id, T1);
+  const graph = await run('displayWidget', full);
+  assert.deepEqual(graph.props, { map: await run('getGraph', { graphId }) });
+  const mixed = await run('createWidget', { ...fixture, inputs: { ...fixture.inputs, topic } });
+  const fragment = await run('displayWidget', { ...mixed, graphId, nodeIds: [T1, P1] });
+  assert.deepEqual(fragment.props, { ...props as object, ...((await run('displayWidget', { ...widget, ...selection })).props as object) });
+  const missing = await call('displayWidget', { ...mixed, subject, ...steel });
+  assert.equal(missing.isError, true);
+  assert.deepEqual(missing.structuredContent, { missingInputs: ['topic'] });
+  assert.equal((await call('displayWidget', { ...selection, ...widget, subject })).isError, true);
 });

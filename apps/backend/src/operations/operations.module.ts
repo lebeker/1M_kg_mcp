@@ -1,3 +1,4 @@
+import { InputResolver } from './binding';
 import { Module } from '@nestjs/common';
 import { StorageModule } from '../storage/storage.module';
 import { EdgeOperations } from './edge';
@@ -9,7 +10,7 @@ import { WidgetOperations } from './widgets';
 
 @Module({
   imports: [StorageModule],
-  providers: [GraphOperations, NodeOperations, EdgeOperations, SearchOperations, WidgetOperations, OperationRegistry],
+  providers: [InputResolver, GraphOperations, NodeOperations, EdgeOperations, SearchOperations, WidgetOperations, OperationRegistry],
   exports: [OperationRegistry, WidgetOperations],
 })
 export class OperationsModule {}

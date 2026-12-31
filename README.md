@@ -39,3 +39,6 @@ or test run needs network access to cache the embedding model.
 
 See [M3 setup and measurements](docs/m3.md) and the historical
 [M2 host verification](docs/m2.md).
+
+See [M6 widget discovery](docs/discovery.md#m6-widget-calls) for selection,
+subject search and MCP App display.

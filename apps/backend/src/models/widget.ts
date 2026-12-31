@@ -3,24 +3,33 @@ import { REACT_VERSION } from '../config';
 
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/);
 const version = z.string().regex(/^\d+\.\d+\.\d+$/);
+const description = z.string().trim().min(1);
+const input = z.union([
+  z.strictObject({ nodeType: z.string().trim().min(1), many: z.boolean(), description }),
+  z.strictObject({ graph: z.literal(true), description }),
+]);
+
 export const definition = z.object({
   name: z.string().trim().min(1),
   code: z.string().trim().min(1).max(64000),
-  inputs: z.record(name, z.object({
-    nodeType: z.string().trim().min(1),
-    many: z.boolean(),
-    description: z.string().trim().min(1),
-  })).refine(inputs => Object.keys(inputs).length > 0),
+  inputs: z.record(name, input).refine(inputs => Object.keys(inputs).length > 0),
   dependencies: z.record(z.string().regex(/^(@[a-z0-9-]+\/)?[a-z0-9-]+$/), version)
     .refine(deps => deps.react === REACT_VERSION && !('react-dom' in deps),
       `Declare react ${REACT_VERSION}. The wrapper supplies react-dom.`),
 });
 const id = z.uuid().lowercase();
-export const display = z.object({
-  widgetId: id,
-  graphId: id,
-  bindings: z.record(name, z.union([id, z.array(id).min(1)])),
+const selection = z.strictObject({
+  graphId: id.optional(),
+  nodeIds: z.array(id).min(1).optional(),
 });
+export const catalog = selection.refine(s => !s.nodeIds || s.graphId, 'Selection requires graphId');
+export const display = selection.extend({
+  widgetId: id,
+  subject: z.string().trim().min(1).max(512).optional(),
+  bindings: z.record(name, z.union([id, z.array(id).min(1)])).optional(),
+}).refine(s => [s.subject, s.nodeIds, s.bindings].filter(Boolean).length <= 1 &&
+  (!(s.nodeIds || s.bindings) || s.graphId), 'Use a subject or a graph selection or explicit bindings');
+export type Selection = z.infer<typeof selection>;
 
 export type WidgetDefinition = z.infer<typeof definition>;
 export type Widget = WidgetDefinition & { widgetId: string };

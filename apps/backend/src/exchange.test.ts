@@ -28,7 +28,7 @@ test('MCP advertises every graph and widget tool', async t => {
   const crud = ['Graph', 'Node', 'Edge', 'Widget'].flatMap(model =>
     ['create', 'get', 'update', 'delete'].map(verb => verb + model));
   assert.deepEqual(names, [...crud, 'search', 'listGraphs', 'getGraphOverview', 'getNeighborhood', 'addBatch',
-    'importGraph', 'exportGraph', 'displayWidget'].sort());
+    'importGraph', 'exportGraph', 'listWidgets', 'displayWidget'].sort());
 });
 
 test('populate an empty store via MCP, edit via HTTP, traverse and exchange kg/1', async t => {

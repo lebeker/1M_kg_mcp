@@ -2,20 +2,24 @@ import { Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { REACT_VERSION } from '../config';
 import type { User } from '../models/user';
-import { definition, type DisplayRequest, type WidgetDefinition } from '../models/widget';
+import { catalog, definition, type DisplayRequest, type WidgetDefinition } from '../models/widget';
 import { Widgets } from '../storage/postgres/widgets';
-import { bindInputs } from './binding';
+import { InputResolver } from './binding';
 import { LookupError } from './errors';
-import { NodeOperations } from './node';
 import { operation } from './operation';
 
 const widget = z.strictObject({ widgetId: z.uuid().lowercase() });
 
 @Injectable()
 export class WidgetOperations {
-  constructor(private readonly widgets: Widgets, private readonly lookup: NodeOperations) {}
+  constructor(private readonly widgets: Widgets, private readonly resolver: InputResolver) {}
 
   readonly operations = {
+    listWidgets: operation(catalog, 'List private widget interfaces and browser dependencies. Filter by graphId for a graph selection or include nodeIds for a node or fragment.', true,
+      async (caller, selection) => {
+        const compatible = await this.resolver.compatible(caller, selection);
+        return { widgets: (await this.widgets.list(caller.userId)).filter(compatible) };
+      }),
     createWidget: operation(definition, `Register a private React ${REACT_VERSION} ES module with a default component export.`, false,
       (caller, data) => this.create(caller, data)),
     getWidget: operation(widget, 'Inspect a private widget by ID.', true, (caller, { widgetId }) => this.get(caller, widgetId)),
@@ -46,7 +50,7 @@ export class WidgetOperations {
 
   async resolve(caller: User, request: DisplayRequest) {
     const { widgetId, inputs, dependencies, code } = await this.get(caller, request.widgetId);
-    const props = await bindInputs(this.lookup, caller, inputs, request);
+    const props = await this.resolver.bind(caller, inputs, request);
     return { widgetId, props, dependencies, code };
   }
 }
