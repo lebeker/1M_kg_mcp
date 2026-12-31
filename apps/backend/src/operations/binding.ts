@@ -8,7 +8,29 @@ import { NodeOperations } from './node';
 
 type Inputs = Widget['inputs'];
 type Nodes = Awaited<ReturnType<NodeOperations['getNodes']>>;
-type Hit = Awaited<ReturnType<SearchIndex['search']>>['results'][number];
+type Hit = { graphId: string; id: string; score: number };
+type Ranking = { name: string; spec: Inputs[string]; results: Hit[] };
+
+// Single-valued roles with different descriptions compete for the same node.
+// A tie supplies no evidence for choosing either role. Identical descriptions
+// (including a single and a list view of the same data) can share results.
+function separateRoles(groups: Ranking[]) {
+  const strongest = new Map<string, { score: number; description?: string }>();
+  for (const { spec, results } of groups) {
+    if ('graph' in spec || spec.many) continue;
+    for (const { graphId, id, score } of results) {
+      const key = graphId + id;
+      const best = strongest.get(key);
+      if (!best || score > best.score) strongest.set(key, { score, description: spec.description });
+      else if (score === best.score && spec.description !== best.description) best.description = undefined;
+    }
+  }
+  for (const group of groups) {
+    if ('graph' in group.spec || group.spec.many) continue;
+    group.results = group.results.filter(hit =>
+      strongest.get(hit.graphId + hit.id)?.description === group.spec.description);
+  }
+}
 
 export class MissingInputs extends LookupError {
   constructor(readonly missingInputs: string[]) {
@@ -65,37 +87,53 @@ export class InputResolver {
       return this.props(caller, inputs, graphId, selected(inputs, nodes));
     }
 
-    const groups = [];
-    for (const [name, spec] of Object.entries(inputs)) {
+    // A fragment score belongs to the relationship as a whole. For typed
+    // inputs use M5's node ranking, which scores each endpoint's own passages.
+    const cache = new Map<string, Hit[]>();
+    const rank = async (query: string, kind?: string) => {
+      const key = JSON.stringify([kind, query]);
+      const cached = cache.get(key);
+      if (cached) return cached;
       const { results } = await this.search.search(caller.userId, {
-        query: subject ?? spec.description.slice(0, 512), graphId, offset: 0, pageSize: 50,
-        ...('nodeType' in spec && { kind: spec.nodeType }),
+        query, graphId, offset: 0, pageSize: 50, ...(kind && { kind, category: 'node' }),
       });
+      const hits = results.filter(hit => !kind || hit.category === 'node');
+      cache.set(key, hits);
+      return hits;
+    };
+
+    const groups: Ranking[] = [];
+    for (const [name, spec] of Object.entries(inputs)) {
+      const kind = 'nodeType' in spec ? spec.nodeType : undefined;
+      const description = spec.description.slice(0, 512);
+      // A graph may contain subject and description evidence in different
+      // records. For nodes, contextualize the role and require a subject hit
+      // on that same record, even when the description alone is a strong match.
+      const query = subject && kind ? subject + ' ' + description : description;
+      let results = await rank(query, kind);
+      if (subject) {
+        const key = (h: Hit) => kind ? h.graphId + h.id : h.graphId;
+        const relevant = new Set((await rank(subject, kind)).map(key));
+        results = results.filter(hit => relevant.has(key(hit)));
+      }
       groups.push({ name, spec, results });
     }
+    separateRoles(groups);
     const scope = graphId ?? bestGraph(groups.map(g => g.results));
     if (!scope) throw new MissingInputs(Object.keys(inputs));
 
-    // A fragment can outrank a node. Hydrate both endpoints, then enforce kind
-    // against current records, preserving the first occurrence of each ID.
-    const ranked = groups.map(({ name, spec, results }) => {
-      if ('graph' in spec) return { name, ids: null };
-      const ids = new Set<string>();
-      for (const hit of results) {
-        if (hit.graphId !== scope) continue;
-        if ('nodeId' in hit.evidence) ids.add(hit.evidence.nodeId);
-        if ('targetId' in hit.evidence && typeof hit.evidence.targetId === 'string') ids.add(hit.evidence.targetId);
-      }
-      return { name, ids: [...ids] };
-    });
-    const ids = [...new Set(ranked.flatMap(g => g.ids ?? []))];
-    const nodes = ids.length ? await this.lookup.getNodes(caller, scope, ids) : [];
-    const byId = new Map(nodes.map(n => [n.id, n]));
-    return this.props(caller, inputs, scope, ranked.map(({ name, ids }) => {
-      const spec = inputs[name];
-      return { name, values: ids && 'nodeType' in spec
-        ? ids.map(id => byId.get(id)!).filter(n => n.kind === spec.nodeType) : null };
+    const ranked = groups.map(({ name, spec, results }) => ({
+      name, spec, hits: results.filter(hit => hit.graphId === scope),
     }));
+    const missing = ranked.filter(g => !g.hits.length).map(g => g.name);
+    if (missing.length) throw new MissingInputs(missing);
+
+    const ids = new Set(ranked.flatMap(g => 'graph' in g.spec ? [] : g.hits.map(h => h.id)));
+    const nodes = ids.size ? await this.lookup.getNodes(caller, scope, [...ids]) : [];
+    const byId = new Map(nodes.map(n => [n.id, n]));
+    return this.props(caller, inputs, scope, ranked.map(({ name, spec, hits }) => ({
+      name, values: 'graph' in spec ? null : hits.map(h => byId.get(h.id)!).filter(n => n.kind === spec.nodeType),
+    })));
   }
 
   private async props(caller: User, inputs: Inputs, graphId: string, groups: ReturnType<typeof selected>) {

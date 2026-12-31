@@ -5,7 +5,7 @@ import { Graphs } from './storage/dgraph/graphs';
 import { Nodes } from './storage/dgraph/nodes';
 import { localCaller } from './config';
 import { CallToolResultSchema } from '@modelcontextprotocol/sdk/types.js';
-import { test } from 'node:test';
+import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -139,7 +139,7 @@ test('one scoped batch resolves multiple widget inputs and rejects partial resul
   await assert.rejects(resolve([papers[0], P3]), /Node not found/);
 });
 
-test('discover and display the same private widget by selection and subject', async t => {
+async function widgetClient(t: TestContext) {
   const app = await start(false, 0, { userId: randomUUID() });
   const client = new Client({ name: 'binding-test', version: '1' });
   t.after(async () => { await client.close(); await app.close(); });
@@ -152,6 +152,11 @@ test('discover and display the same private widget by selection and subject', as
     assert.ok(!result.isError && result.structuredContent, JSON.stringify(result.content));
     return result.structuredContent;
   }
+  return { app, base, run, call };
+}
+
+test('discover and display the same private widget by selection and subject', async t => {
+  const { base, run, call } = await widgetClient(t);
   const { graphId } = await run('importGraph', { document: {
     meta: { schema: 'kg/1', title: 'Biology', app: 'viewer', requires: { tools: ['viewer'] } },
     nodes: [
@@ -191,4 +196,79 @@ test('discover and display the same private widget by selection and subject', as
   assert.equal(missing.isError, true);
   assert.deepEqual(missing.structuredContent, { missingInputs: ['topic'] });
   assert.equal((await call('displayWidget', { ...selection, ...widget, subject })).isError, true);
+});
+
+test('same-kind roles use distinct evidence and report an unsupported role', async t => {
+  const { run, call } = await widgetClient(t);
+  const subject = 'Berberine and LDL cholesterol';
+  const graph = await run('createGraph', { title: 'Synthetic evidence' });
+  const positive = randomUUID(), negative = randomUUID();
+  await run('addBatch', { ...graph, nodes: [
+    { nodeId: positive, kind: 'publication', label: 'Trial supports berberine therapy for LDL cholesterol', properties: {} },
+    { nodeId: negative, kind: 'publication', label: 'Evidence contradicting the benefits of berberine on LDL cholesterol', properties: {} },
+  ], edges: [] });
+  const role = (description: string) => ({ nodeType: 'publication', many: false, description });
+  const widget = await run('createWidget', { ...fixture, inputs: {
+    supports: role('Evidence supporting a treatment'),
+    contradicts: role('Evidence contradicting a treatment'),
+  } });
+  const { props } = await run('displayWidget', { ...widget, subject });
+  const pair = props as Record<string, { id: string }>;
+  assert.equal(pair.supports.id, positive);
+  assert.equal(pair.contradicts.id, negative);
+  await run('deleteNode', { ...graph, id: negative });
+  const missing = await call('displayWidget', { ...widget, subject });
+  assert.equal(missing.isError, true);
+  assert.deepEqual(missing.structuredContent, { missingInputs: ['contradicts'] });
+});
+
+test('same-kind fragment order cannot promote an unrelated endpoint for single or list inputs', async t => {
+  const { run } = await widgetClient(t);
+  const subject = 'Migrating songbirds detect the magnetic field of Earth';
+  const graph = await run('createGraph', { title: 'References' });
+  const relevant = randomUUID(), unrelated = randomUUID(), edgeId = randomUUID();
+  const edge = { edgeId, type: 'cites', label: 'citation', direction: 'out', properties: {},
+    fromNodeId: unrelated, toNodeId: relevant };
+  await run('addBatch', { ...graph, nodes: [
+    { nodeId: unrelated, kind: 'publication', label: 'Baroque keyboard concertos', properties: {} },
+    { nodeId: relevant, kind: 'publication', label: 'Field observations', description: subject, properties: {} },
+  ], edges: [edge] });
+  const widget = await run('createWidget', { ...fixture, inputs: {
+    ...fixture.inputs, first: { ...fixture.inputs.papers, many: false },
+  } });
+  async function check() {
+    const { results } = await run('search', { ...graph, query: subject, kind: 'publication' });
+    assert.equal((results as { category: string }[])[0].category, 'fragment');
+    const { props } = await run('displayWidget', { ...widget, subject });
+    const data = props as { first: { id: string }; papers: { id: string }[] };
+    assert.equal(data.first.id, relevant);
+    assert.deepEqual(data.papers.map(n => n.id), [relevant]);
+  }
+  await check();
+  await run('updateEdge', { ...graph, edge: { ...edge, fromNodeId: relevant, toNodeId: unrelated, direction: 'in' } });
+  await check();
+});
+
+test('scoped graph props require evidence before any full graph read', async t => {
+  const { app, run, call } = await widgetClient(t);
+  const graph = await run('createGraph', { title: 'Ornithology' });
+  const subject = 'Migratory birds navigate using magnetic fields';
+  await run('createNode', { ...graph, node: {
+    nodeId: randomUUID(), kind: 'publication', label: subject, properties: {},
+  } });
+  const map = { graph: true, description: 'Ornithology' };
+  const full = await run('createWidget', { ...fixture, inputs: { map } });
+  const mixed = await run('createWidget', { ...fixture, inputs: {
+    ...fixture.inputs, map: { ...map, description: 'Baroque keyboard concertos' },
+  } });
+  const reads = t.mock.method(app.get(Graphs), 'find');
+  for (const request of [{ ...full, subject: 'Baroque keyboard concertos' }, { ...mixed, subject }]) {
+    const result = await call('displayWidget', { ...graph, ...request });
+    assert.equal(result.isError, true);
+    assert.deepEqual(result.structuredContent, { missingInputs: ['map'] });
+  }
+  assert.equal(reads.mock.callCount(), 0);
+  const selected = await run('displayWidget', { ...graph, ...full });
+  assert.deepEqual(selected.props, { map: await run('getGraph', graph) });
+  assert.deepEqual((await run('displayWidget', { ...graph, ...full, subject })).props, selected.props);
 });

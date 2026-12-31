@@ -90,14 +90,55 @@ Call `displayWidget` with the returned `widgetId` and one of these choices:
 - **Explicit** — pass `graphId` and `bindings`, mapping node input names to
   one UUID or an ordered array of UUIDs. Graph inputs use the graph ID.
 
-Search considers the first 50 M5 hits per input. Node inputs search by kind
-and include matching fragment endpoints. Graph inputs can match evidence
-anywhere in a graph. Without a scope, prefer the graph covering the most
-inputs, then the greatest sum of best scores per input, then graph UUID.
-Deduplicate ranked nodes within that graph. A missing match returns an MCP
+Automatic binding considers up to 50 M5 hits per query. With a subject,
+each typed input searches for the subject together with its own description.
+A candidate also needs a subject match on the same node. Only the node's
+own passages count, so a matching edge or neighbor cannot promote an
+unrelated endpoint. For single inputs with different descriptions, assign
+each node to the role that scored it highest. Discard ambiguous ties.
+Lists can overlap other inputs. These rankings estimate relevance and
+cannot establish the truth of claims in the data.
+
+A graph input needs evidence for its description and, when supplied, the
+subject. The evidence can come from different records in the same graph.
+A graph ID restricts subject search. Passing that ID alone selects the graph
+directly. Without a scope, prefer the graph covering the most inputs, then
+the greatest sum of best scores per input, then graph UUID. Check every
+required input before fetching a full graph. A missing match returns an MCP
 error with `missingInputs` and no executable module or partial props.
 
 The web app shows compatible widgets on graph, node and fragment pages.
 Expand a suggestion for its MCP arguments. The equivalent catalogue filter
 is `listWidgets({graphId, nodeIds})` or `GET /api/widgets?graphId=…&nodeIds=…`
 (comma-separated IDs). Omit node IDs for a whole-graph selection.
+
+## M6 verification
+
+The [MCP regression tests](../apps/backend/src/widgets.test.ts) exercise
+same-kind roles, a finding on one endpoint in both edge orders, and missing
+graph evidence with and without a matching node input. All three tests failed
+against `88ad5dc` and passed with the resolver fixes using PostgreSQL and
+Dgraph.
+
+For the host check, use the [M2 basic-host build](./m2.md#repeat-the-local-test)
+and a fresh database. The verification used the unmodified basic-host 2.2.0,
+MCP Apps Host client 1.0.0 and Chromium 159.0.8154.6. The host ran on
+`localhost:18080` with the sandbox on port 8081 and the backend's
+`MCP_HOST_ORIGIN` set to `http://localhost:18080`.
+
+Create the [POC graphs](./poc.md#test-inputs) through `createGraph` and
+`addBatch`. Use the [fixture titles and summaries](../apps/backend/src/testing/fixtures/graphs.ts)
+and fresh UUIDs. Register [publications.json](../examples/publications.json)
+once. Call `displayWidget` from the host with the same widget ID each time.
+Keep the views open and repeat in reverse order.
+
+| Calls | Arguments besides widget ID | Delivered papers | Rendered titles in order |
+| --- | --- | --- | --- |
+| 1, 6 | Biology graph ID and P1 in `nodeIds` | P1 | Replicative lifespan in budding yeast |
+| 2, 5 | Only `subject` set to “What do we have on cellular ageing in yeast?” | P1, P2 | Replicative lifespan in budding yeast, Yeast fermentation temperatures |
+| 3, 4 | Materials graph ID and P3 in `nodeIds` | P3 | Ageing of steel components |
+
+All six views retained their own titles and summaries. The host read
+`ui://kg/widget.html` six times, so this run did not exercise HTML caching.
+The host's GET probe received the expected HTTP 405 from the POST-only MCP
+endpoint. Tool calls and resource reads succeeded.
