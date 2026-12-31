@@ -11,6 +11,8 @@ import { Users } from './storage/postgres/users';
 import { Widgets } from './storage/postgres/widgets';
 import { Edges } from './storage/dgraph/edges';
 import { predicate } from './storage/dgraph/predicates';
+import { SearchIndex } from './storage/dgraph/search';
+import { searchRequest } from './models/search';
 import { Graphs } from './storage/dgraph/graphs';
 import { Memberships } from './storage/dgraph/memberships';
 import { Nodes } from './storage/dgraph/nodes';
@@ -49,7 +51,9 @@ test('empty stack, persistent graph, roles, widget, interrupted creation and ful
     "SELECT to_regclass('graphs') AS graphs, to_regclass('graph_members') AS memberships"
   )).rows, [{ graphs: null, memberships: null }]);
   assert.deepEqual(await query('{ roots(func: has(kg.graphId)) { uid } }'), { roots: [] });
-  assert.equal((await sql.query("SELECT '[1,2]'::vector <-> '[4,6]'::vector AS d")).rows[0].d, 5);
+  assert.deepEqual((await sql.query(
+    "SELECT to_regclass('search_graphs') AS graphs, to_regclass('search_records') AS records"
+  )).rows, [{ graphs: null, records: null }]);
   await first.get(Users).register(viewer);
   await first.get(Users).register(editor);
   await first.get(Graphs).create(owner, graph);
@@ -85,6 +89,9 @@ test('empty stack, persistent graph, roles, widget, interrupted creation and ful
     }] }],
     misplaced: [], roots: [{ count: 2 }],
   });
+  const input = searchRequest.parse({ graphId: biology, query: 'Cellular ageing in yeast' });
+  const expected = await first.get(SearchIndex).search(owner, input);
+  assert.ok(expected.results.length);
   await first.close();
   closed = true;
 
@@ -97,6 +104,7 @@ test('empty stack, persistent graph, roles, widget, interrupted creation and ful
   process.env.KG_DGRAPH_PORT = compose('port', 'alpha', '8080').trim().split(':').at(-1)!;
   const app = await start(false, 0);
   t.after(() => app.close());
+  assert.deepEqual(await app.get(SearchIndex).search(owner, input), expected);
   assert.deepEqual(await app.get(Graphs).find(owner, interrupted.graphId), interrupted);
   assert.deepEqual(ordered((await app.get(Graphs).find(owner, biology))!), ordered(graph));
   assert.equal(await app.get(Memberships).role(owner, biology), 'owner');

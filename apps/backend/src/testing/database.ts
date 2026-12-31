@@ -11,7 +11,7 @@ function compose(...args: string[]) {
   return execFileSync('docker', ['compose', '-p', project, ...args], { cwd, env, encoding: 'utf8' });
 }
 
-if (require.main === module) {
+function main() {
   try {
     compose('up', '-d', '--wait');
     const port = (service: string, internal: string) =>
@@ -23,15 +23,22 @@ if (require.main === module) {
     run('--test', join(output, 'testing/startup.test.js'));
     run(join(output, 'storage/migrate.js'));
     run(join(output, 'storage/migrate.js'));
+    if (process.argv.includes('--bench-vectors')) {
+      run(join(cwd, 'apps/backend/benchmarks/vectors.cjs'));
+      return;
+    }
     run('--test', join(output, 'exchange.test.js'));
     run('--test', join(output, 'storage.test.js'));
     const tests = readdirSync('src', { recursive: true, encoding: 'utf8' })
       .filter(name => name.endsWith('.test.ts') && !['exchange.test.ts', 'storage.test.ts', 'testing/startup.test.ts'].includes(name))
       .map(name => join(output, name.replace(/\.ts$/, '.js')));
     if (tests.length) run('--test', ...tests);
+    if (process.argv.includes('--browser')) run(join(cwd, 'apps/web/discovery.test.mjs'));
     if (process.argv.includes('--bench')) run(join(output, 'testing/bench.js'));
     if (process.argv.includes('--bench-neighborhood')) run(join(output, 'testing/neighborhood-bench.js'));
   } finally {
     compose('down', '-v', '--timeout', '5');
   }
 }
+
+if (require.main === module) main();

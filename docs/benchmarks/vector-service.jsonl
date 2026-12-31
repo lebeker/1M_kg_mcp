@@ -1,0 +1,67 @@
+{"dg":[2572288,2084864],"pg":{"total":32768,"hnsw":16384}}
+{"k":"pg initial","ms":9567.68}
+{"dg":[2650112,2093056],"pg":{"total":20979712,"hnsw":10256384}}
+{"k":"dg initial","ms":5749.2}
+{"dg":[13025280,11067392],"pg":{"total":20979712,"hnsw":10256384}}
+{"k":"dg warm","ms":27.76}
+{"k":"pg warm","ms":12.6}
+{"k":"pg warm","ms":10.32}
+{"k":"dg warm","ms":20.92}
+{"k":"dg warm","ms":28.11}
+{"k":"pg warm","ms":12.38}
+{"k":"pg warm","ms":12.37}
+{"k":"dg warm","ms":22.74}
+{"k":"dg warm","ms":25.23}
+{"k":"pg warm","ms":13.13}
+{"k":"pg warm","ms":13.57}
+{"k":"dg warm","ms":28.89}
+{"k":"dg warm","ms":24.29}
+{"k":"pg warm","ms":13.82}
+{"k":"pg warm","ms":13.27}
+{"k":"dg warm","ms":23.98}
+{"k":"dg warm","ms":22.58}
+{"k":"pg warm","ms":11.95}
+{"k":"pg warm","ms":13.18}
+{"k":"dg warm","ms":30.09}
+{"k":"dg warm","ms":25.06}
+{"k":"pg warm","ms":13.47}
+{"k":"pg warm","ms":14.35}
+{"k":"dg warm","ms":22.62}
+{"k":"dg warm","ms":29.4}
+{"k":"pg warm","ms":15.47}
+{"k":"pg warm","ms":17.08}
+{"k":"dg warm","ms":26.4}
+{"k":"dg warm","ms":26.97}
+{"k":"pg warm","ms":11.52}
+{"k":"pg warm","ms":11.55}
+{"k":"dg warm","ms":38.93}
+{"k":"dg warm","ms":23.86}
+{"k":"pg warm","ms":11.02}
+{"k":"pg warm","ms":10.95}
+{"k":"dg warm","ms":23.63}
+{"k":"dg warm","ms":20.1}
+{"k":"pg warm","ms":10.79}
+{"k":"pg warm","ms":10.76}
+{"k":"dg warm","ms":33.24}
+{"k":"dg warm","ms":26.15}
+{"k":"pg warm","ms":17.06}
+{"k":"pg warm","ms":15.63}
+{"k":"dg warm","ms":28.74}
+{"k":"dg warm","ms":39.04}
+{"k":"pg warm","ms":13.8}
+{"k":"pg warm","ms":17.15}
+{"k":"dg warm","ms":26.14}
+{"k":"dg edit","ms":180.04}
+{"k":"pg edit","ms":146.57}
+{"k":"pg edit","ms":143.98}
+{"k":"dg edit","ms":116.71}
+{"k":"dg edit","ms":126.62}
+{"k":"pg edit","ms":127.36}
+{"k":"pg edit","ms":125.63}
+{"k":"dg edit","ms":127.53}
+{"k":"dg edit","ms":127.42}
+{"k":"pg edit","ms":120.87}
+{"k":"pg rebuild","ms":8427.46}
+{"dg":[13115392,11112448],"pg":{"total":32071680,"hnsw":10960896}}
+{"k":"dg rebuild","ms":5681.06}
+{"dg":[22351872,19456000],"pg":{"total":32079872,"hnsw":10960896}}

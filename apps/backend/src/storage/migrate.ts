@@ -6,6 +6,9 @@ import { request } from './dgraph/client';
 const migrations = join(__dirname, '../../migrations');
 
 async function migrate() {
+  // Install Dgraph predicates before retiring the legacy, derived SQL cache.
+  const schema = readFileSync(join(migrations, 'dgraph/001_entities.dql'), 'utf8');
+  await request('/alter', { schema });
   const db = new Postgres();
   try {
     await db.transaction(async client => {
@@ -22,8 +25,5 @@ async function migrate() {
   } finally {
     await db.end();
   }
-  // The Dgraph schema is declarative. PostgreSQL cannot attest to another store's state.
-  const schema = readFileSync(join(migrations, 'dgraph/001_entities.dql'), 'utf8');
-  await request('/alter', { schema });
 }
 void migrate();

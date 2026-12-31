@@ -45,16 +45,17 @@ function removeNode(record: Entity, types: string[]) {
 
 export function deleteGraph(owner: string, graphId: string) {
   return write(owner, graphId, 'manage', async (root, read) => {
-    const { graphs: [graph] } = await read<{graphs: (Entity & {users: Ref[]; nodes?: Entity[]})[]}>(`
+    const { graphs: [graph] } = await read<{graphs: (Entity & {users: Ref[]; nodes?: Entity[]; fragments?: Ref[]})[]}>(`
       graphs(func: uid(g)) {
         extra: kg.extra { uid }
         users: ~kg.access { uid }
+        fragments: ~kg.fragmentOf { uid }
         nodes: ~kg.memberOf { uid extra: kg.extra { uid } }
       }`);
     return { delete: [
       ...graph.users.map(u => ({ uid: u.uid, 'kg.access': [{ uid: root.uid }] })),
       ...(graph.nodes ?? []).flatMap(n => removeNode(n, root.types ?? [])),
-      ...(graph.extra ?? []), { uid: root.uid },
+      ...(graph.extra ?? []), ...(graph.fragments ?? []), { uid: root.uid },
     ] };
   });
 }

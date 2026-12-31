@@ -13,15 +13,19 @@ export function user(uid: string, userId: string, graph: string, role: Role) {
 }
 
 // Bind g only through the caller's authorized edge. Upserts accept UUID literals only.
-function scope(user: string, graph: string, permission: 'read' | 'edit' | 'manage') {
+function scope(user: string, graph: string | undefined, permission: 'read' | 'edit' | 'manage') {
   const filter = {
     read: '@facets(eq(role,"owner") OR eq(role,"editor") OR eq(role,"viewer"))',
     edit: '@facets(eq(role,"owner") OR eq(role,"editor"))',
     manage: '@facets(eq(role,"owner"))',
   }[permission];
   return `var(func: eq(kg.userId, ${user})) {
-    g as kg.access @filter(eq(kg.graphId, ${graph})) ${filter}
+    g as kg.access ${graph ? '@filter(eq(kg.graphId, ' + graph + '))' : ''} ${filter}
   }`;
+}
+
+export function readScope(userId: string, graphId?: string) {
+  return scope(uuidLiteral(userId), graphId === undefined ? undefined : uuidLiteral(graphId), 'read');
 }
 
 export async function role(userId: string, graphId: string) {

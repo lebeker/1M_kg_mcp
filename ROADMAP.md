@@ -8,7 +8,10 @@ and merged in [PR #3](https://github.com/lebeker/1M_kg_mcp/pull/3).
 **M4 complete.** [Graph operations and exchange](docs/m4.md) passed verification
 in [PR #4](https://github.com/lebeker/1M_kg_mcp/pull/4). See the
 [neighborhood benchmarks](docs/benchmarks/neighborhood.md) for traversal and
-pagination results. M5 covers search and discovery.
+pagination results.
+
+**M5 implemented.** [Search and discovery](docs/m5.md) includes the shared
+search operation, index maintenance, browser and verification results.
 
 Each stage ends with a working result that the next stage can build on.
 
@@ -59,7 +62,7 @@ able to populate an empty database before we evaluate discovery.
 
 - Implement [persistent storage](docs/architecture.md), schemas and local setup.
   Dgraph owns graphs, membership and typed relationships. PostgreSQL owns
-  accounts and private widgets. Enable pgvector for M5.
+  accounts and private widgets. See the [M5 vector storage decision](docs/benchmarks/vectors.md).
 - Implement create, read, update and delete through entity repositories
   for graphs, nodes, edges and widgets. Enforce roles, validate endpoints
   and remove incident edges atomically when deleting a node.

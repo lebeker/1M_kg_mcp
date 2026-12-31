@@ -1,4 +1,3 @@
-CREATE EXTENSION IF NOT EXISTS vector;
 CREATE TABLE users (user_id uuid PRIMARY KEY);
 CREATE TABLE widgets (
   widget_id uuid PRIMARY KEY,

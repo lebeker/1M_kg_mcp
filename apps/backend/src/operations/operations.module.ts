@@ -4,11 +4,12 @@ import { EdgeOperations } from './edge';
 import { GraphOperations } from './graph';
 import { NodeOperations } from './node';
 import { OperationRegistry } from './registry';
+import { SearchOperations } from './search';
 import { WidgetOperations } from './widgets';
 
 @Module({
   imports: [StorageModule],
-  providers: [GraphOperations, NodeOperations, EdgeOperations, WidgetOperations, OperationRegistry],
+  providers: [GraphOperations, NodeOperations, EdgeOperations, SearchOperations, WidgetOperations, OperationRegistry],
   exports: [OperationRegistry, WidgetOperations],
 })
 export class OperationsModule {}

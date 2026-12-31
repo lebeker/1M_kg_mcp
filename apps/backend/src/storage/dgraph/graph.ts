@@ -82,9 +82,9 @@ export function decodeEdge(fromNodeId: string, type: string, target: Target): Ed
     direction: target[key + '|direction'] as Edge['direction'], properties: edgeProperties(key, target) };
 }
 
-function relations(types: string[], includeFacets: boolean) {
+export function relations(types: string[], includeFacets: boolean, fields = '') {
   return types.map(type => `${predicate(type)} @filter(uid_in(kg.memberOf, uid(g)))
-    ${includeFacets ? '@facets' : ''} { nodeId: kg.nodeId }`).join('\n');
+    ${includeFacets ? '@facets' + fields : ''} { nodeId: kg.nodeId }`).join('\n');
 }
 
 const uuid = z.uuid().lowercase();

@@ -11,6 +11,7 @@
     "db:migrate": "pnpm build && node dist/storage/migrate.js"
   },
   "dependencies": {
+    "@huggingface/transformers": "3.8.1",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@nestjs/common": "^11",
     "@nestjs/core": "^11",

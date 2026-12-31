@@ -32,7 +32,7 @@ Web and MCP call shared operations for permissions and input binding.
 Models define the data and input schemas. MCP owns tool registration and
 the HTML wrapper. The [registry](../apps/backend/src/operations/registry.ts)
 combines the operation sets from GraphOperations, NodeOperations,
-EdgeOperations and WidgetOperations. Each set owns its schemas and handlers.
+EdgeOperations, SearchOperations and WidgetOperations. Each set owns its schemas and handlers.
 The transports pass the caller at execution time. Add a new operation to
 its model's set and expose its HTTP route. MCP registers the set automatically.
 GraphOperations handles graph-wide batches, traversal and exchange.
@@ -46,5 +46,7 @@ remain blocked until per-request authentication is implemented.
 PostgreSQL owns accounts and private widgets. Dgraph owns graph roots,
 memberships and content. Dgraph binds the requested graph through the
 caller's access edge and checks its role in the same Dgraph transaction.
-pgvector is installed for M5. See [M3](m3.md) for the schema, retry
+[M5 search](m5.md) stores embeddings in Dgraph and scores the authorized
+subset with exact DQL vector math. See the [storage comparison](benchmarks/vectors.md)
+and [M3](m3.md) for the schema, retry
 protocol, measurements and proposed reference model.

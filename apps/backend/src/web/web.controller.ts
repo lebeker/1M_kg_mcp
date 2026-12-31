@@ -19,6 +19,12 @@ export class WebController {
     }
   }
 
+  @Get('search')
+  search(@Query() query: Record<string, string>) {
+    const number = (value: string) => typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
+    return this.run('search', { ...query, offset: number(query.offset), pageSize: number(query.pageSize) });
+  }
+
   @Get('graphs')
   list() { return this.run('listGraphs', {}); }
 
