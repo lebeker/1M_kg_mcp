@@ -145,10 +145,34 @@ Expand a suggestion for its MCP arguments. The equivalent catalogue filter
 is `listWidgets({graphId, nodeIds})` or `GET /api/widgets?graphId=…&nodeIds=…`
 (comma-separated IDs). Omit node IDs for a whole-graph selection.
 
-For a concrete selection `displayWidget` accepts `graphId` and ordered
-`nodeIds` alongside `widgetId`. Each single input gets the first selected
-node of its kind and each list gets all matches. Use named bindings when
-different roles need specific records of the same kind.
+The filter lists only widgets that can display the selection directly.
+For a node input, opt in with `"typeOnly": true` **only** when any record
+of that kind qualifies. For example, a reading list can take all the
+selected publications in order.
+
+```json
+{
+  "papers": { "nodeType": "publication", "many": true, "typeOnly": true, "description": "Selected papers" }
+}
+```
+
+A direct `displayWidget` call with `widgetId`, `graphId` and `nodeIds`
+requires a distinct kind for each node input. Single inputs must match
+exactly one record. Lists take every match in selection order and require
+at least one. Graph inputs still use `graphId`.
+
+**Existing widgets** without `typeOnly` require reviewed bindings for their
+node inputs. Use `updateWidget` with the full definition to opt eligible
+inputs into direct display. Leave the flag unset for roles such as
+`supports` or `contradicts`, even when there is just one input.
+
+For named roles, call `listWidgets` without filters and inspect the
+selected records with `getNode`. Supply `bindings` for all node inputs
+instead of `nodeIds`. A record can fill multiple roles if the evidence
+supports each one. If a role lacks evidence, report it and stop.
+A direct attempt with ambiguous matches returns an MCP error containing
+`unresolvedInputs` and no props or code. Changing the selection order
+cannot assign roles.
 
 ## M6 verification
 
@@ -170,12 +194,24 @@ positive record with a 7,800-character appendix.
   record with `getNode`. Its description identified the first study as the
   most frequently referenced. The agent supplied that paper for both roles
   in `displayWidget`. Both returned IDs matched.
-- The unmodified [M2 basic-host](./m2.md#repeat-the-local-test) 2.2.0 in
-  Chromium 159.0.8154.6 rendered the reviewed bindings and a direct node
-  selection in separate views. Both showed “Magnetic orientation in
-  migratory birds” under Primary and Most cited.
 
 The first candidate call took 871 ms and a repeat took 46 ms with cached
 model files. The node read took 25 ms and display took 41 ms. These are
 individual local SDK timings on three small graphs. They exclude agent
 reasoning, connection setup and browser rendering.
+
+### Direct selection in the Apps host
+
+The TypeScript SDK client registered three publications and read them with
+`getNode`. Study A disputed the treatment claim, Study C supported it, and
+Study B was both the original and the most cited study. The unmodified
+[M2 basic-host](./m2.md#repeat-the-local-test) 2.2.0 in Chromium 159.0.8154.6
+opened seven separate views. The checks compared the MCP response IDs,
+the rendered IDs and the visible headings for the reviewed roles.
+
+| Input | Host result |
+| --- | --- |
+| Raw selections C then A, A then C, and C alone | All three showed both unresolved names and no comparison |
+| Reviewed bindings after each two-record selection | Both showed supports — Study C and contradicts — Study A |
+| Reviewed bindings using B twice | Both primary and mostCited showed Study B |
+| Type-only publication list with C then A | Study C followed by Study A |

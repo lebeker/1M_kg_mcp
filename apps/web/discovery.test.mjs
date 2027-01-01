@@ -43,16 +43,21 @@ try {
   }, await other.getUrl());
   await fetch((await other.getUrl()) + '/api/search?query=migration');
   const sample = JSON.parse(readFileSync(new URL('../../examples/publications.json', import.meta.url)));
-  async function register(name, input) {
+  async function register(name, input, inputs = { papers: { ...input, description: name } }) {
     const response = await fetch(base + '/api/widgets', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ ...sample, name, inputs: { papers: { ...input, description: name } } }),
+      body: JSON.stringify({ ...sample, name, inputs }),
     });
     assert.equal(response.status, 201);
     return (await response.json()).widgetId;
   }
-  const widgetId = await register('Studies', { nodeType: 'study', many: true });
-  await register('Species', { nodeType: 'species', many: true });
+  const widgetId = await register('Studies', { nodeType: 'study', many: true, typeOnly: true });
+  await register('Species', { nodeType: 'species', many: true, typeOnly: true });
+  await register('Prize-winning studies', { nodeType: 'study', many: true });
+  await register('Compare evidence', {}, {
+    supports: { nodeType: 'study', many: false, description: 'Study supporting the claim' },
+    contradicts: { nodeType: 'study', many: false, description: 'Study contradicting the claim' },
+  });
   await register('Atlas', { graph: true });
   const page = await browser.newPage();
   page.setDefaultTimeout(45000);

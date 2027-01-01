@@ -18,7 +18,10 @@ export class WidgetOperations {
     private readonly search: SearchIndex) {}
 
   readonly operations = {
-    listWidgets: operation(catalog, 'List private widget interfaces and browser dependencies. For subject requests, choose a widget and call findWidgetInputs. Filter by graphId and optional nodeIds for a selection.', true,
+    listWidgets: operation(catalog,
+      'List private widget interfaces and browser dependencies. For subject requests, choose a widget and call findWidgetInputs. ' +
+      'Selection filters (graphId and optional nodeIds) list only directly displayable widgets. ' +
+      'Omit filters to discover named roles and review selected records with getNode.', true,
       async (caller, selection) => {
         const compatible = await this.resolver.compatible(caller, selection);
         return { widgets: (await this.widgets.list(caller.userId)).filter(compatible) };
@@ -32,7 +35,9 @@ export class WidgetOperations {
         const { inputs } = await this.get(caller, request.widgetId);
         return findCandidates(this.search, caller, inputs, request);
       }),
-    createWidget: operation(definition, `Register a private React ${REACT_VERSION} ES module with a default component export.`, false,
+    createWidget: operation(definition,
+      `Register a private React ${REACT_VERSION} ES module with a default component export. ` +
+      'Set typeOnly to true only when any record of that kind is valid.', false,
       (caller, data) => this.create(caller, data)),
     getWidget: operation(widget, 'Inspect a private widget by ID.', true, (caller, { widgetId }) => this.get(caller, widgetId)),
     updateWidget: operation(widget.extend({ definition }), 'Replace a private widget.', false,

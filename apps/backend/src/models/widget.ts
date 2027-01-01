@@ -6,7 +6,10 @@ const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/);
 const version = z.string().regex(/^\d+\.\d+\.\d+$/);
 const description = z.string().trim().min(1);
 const input = z.union([
-  z.strictObject({ nodeType: z.string().trim().min(1), many: z.boolean(), description }),
+  z.strictObject({
+    nodeType: z.string().trim().min(1), many: z.boolean(), description,
+    typeOnly: z.boolean().optional().describe('Allow direct selection when any node of this kind satisfies the input.'),
+  }),
   z.strictObject({ graph: z.literal(true), description }),
 ]);
 

@@ -14,11 +14,29 @@ export class MissingInputs extends LookupError {
   }
 }
 
+export class UnresolvedInputs extends LookupError {
+  constructor(readonly unresolvedInputs: string[]) {
+    super('Review selected records with getNode and supply named bindings for all node inputs. Unresolved: ' +
+      unresolvedInputs.join(', '));
+  }
+}
+
+type Group = { name: string; values: Nodes | null };
+
 function selected(inputs: Inputs, nodes: Nodes) {
-  return Object.entries(inputs).map(([name, spec]) => {
+  const counts = new Map<string, number>();
+  for (const spec of Object.values(inputs)) {
+    if ('nodeType' in spec) counts.set(spec.nodeType, (counts.get(spec.nodeType) ?? 0) + 1);
+  }
+  const unresolved: string[] = [];
+  const groups = Object.entries(inputs).map(([name, spec]) => {
     if ('graph' in spec) return { name, values: null };
-    return { name, values: nodes.filter(n => n.kind === spec.nodeType) };
+    const values = nodes.filter(n => n.kind === spec.nodeType);
+    if (values.length && (!spec.typeOnly || counts.get(spec.nodeType) !== 1 || (!spec.many && values.length > 1)))
+      unresolved.push(name);
+    return { name, values };
   });
+  return { groups, unresolved };
 }
 
 @Injectable()
@@ -30,8 +48,8 @@ export class InputResolver {
     const nodes = nodeIds ? await this.lookup.getNodes(caller, graphId, nodeIds) : [];
     if (!nodeIds) required(await this.graphs.overview(caller.userId, graphId, 0), 'Graph');
     return ({ inputs }: Pick<Widget, 'inputs'>) => {
-      const groups = selected(inputs, nodes);
-      return groups.every(g => g.values === null || g.values.length > 0) &&
+      const { groups, unresolved } = selected(inputs, nodes);
+      return !unresolved.length && groups.every(g => g.values === null || g.values.length > 0) &&
         (!nodeIds || groups.some(g => g.values !== null));
     };
   }
@@ -40,10 +58,12 @@ export class InputResolver {
     const { graphId, bindings, nodeIds } = request;
     if (bindings) return this.explicit(caller, inputs, graphId, bindings);
     const nodes = nodeIds ? await this.lookup.getNodes(caller, graphId, nodeIds) : [];
-    return this.props(caller, inputs, graphId, selected(inputs, nodes));
+    const { groups, unresolved } = selected(inputs, nodes);
+    if (unresolved.length) throw new UnresolvedInputs(unresolved.sort());
+    return this.props(caller, inputs, graphId, groups);
   }
 
-  private async props(caller: User, inputs: Inputs, graphId: string, groups: ReturnType<typeof selected>) {
+  private async props(caller: User, inputs: Inputs, graphId: string, groups: Group[]) {
     const missing = groups.filter(g => g.values?.length === 0).map(g => g.name);
     if (missing.length) throw new MissingInputs(missing);
     const graph = groups.some(g => g.values === null)

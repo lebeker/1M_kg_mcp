@@ -179,7 +179,7 @@ test('discover and display the same private widget by selection and subject', as
   const steel = await run('createGraph', { title: 'Materials' });
   await run('createNode', { ...steel, node: { nodeId: P3, kind: 'publication', label: 'Ageing of steel components', properties: {} } });
   const widget = await run('createWidget', fixture);
-  const topic = { nodeType: 'topic', many: false, description: 'Cellular ageing in yeast' };
+  const topic = { nodeType: 'topic', many: false, typeOnly: true, description: 'Selected topic' };
   const single = await run('createWidget', { ...fixture, name: 'Topic', inputs: { topic } });
   const full = await run('createWidget', { ...fixture, name: 'Graph', inputs: { map: { graph: true, description: 'Biology' } } });
   const selection = { graphId, nodeIds: [P1] };
@@ -215,6 +215,72 @@ test('discover and display the same private widget by selection and subject', as
   assert.equal(missing.isError, true);
   assert.deepEqual(missing.structuredContent, { missingInputs: ['topic'] });
   assert.equal((await call('displayWidget', { ...selection, ...widget, subject })).isError, true);
+});
+
+test('direct selections never assign opposite roles by order or assume a shared record', async t => {
+  const { base, run, call } = await widgetClient(t);
+  const graph = await run('createGraph', { title: 'Evidence' });
+  await run('addBatch', { ...graph, nodes: [
+    { nodeId: P1, kind: 'publication', label: 'Trial supports the treatment', properties: {} },
+    { nodeId: P2, kind: 'publication', label: 'Trial contradicts the treatment', properties: {} },
+  ], edges: [] });
+  const role = (description: string) => ({ nodeType: 'publication', many: false, description });
+  const widget = await run('createWidget', { ...fixture, inputs: {
+    supports: role('Evidence supporting a treatment'),
+    contradicts: role('Evidence contradicting a treatment'),
+  } });
+  assert.deepEqual(((await run('listWidgets', {})).widgets as { widgetId: string }[]).map(w => w.widgetId), [widget.widgetId]);
+  for (const nodeIds of [[P1, P2], [P2, P1], [P1]]) {
+    const selection = { ...graph, nodeIds };
+    const result = await call('displayWidget', { ...widget, ...selection });
+    assert.equal(result.isError, true);
+    assert.deepEqual(result.structuredContent, { unresolvedInputs: ['contradicts', 'supports'] });
+    assert.deepEqual(await run('listWidgets', selection), { widgets: [] });
+    const query = new URLSearchParams({ graphId: String(graph.graphId), nodeIds: nodeIds.join(',') });
+    assert.deepEqual(await (await fetch(base + '/api/widgets?' + query)).json(), { widgets: [] });
+    if (nodeIds.length === 2) {
+      const records = await Promise.all(nodeIds.map(async id => (await run('getNode', { ...graph, id })).node as { label: string }));
+      const bindings = {
+        supports: nodeIds[records.findIndex(n => n.label.includes('supports'))],
+        contradicts: nodeIds[records.findIndex(n => n.label.includes('contradicts'))],
+      };
+      const { props } = await run('displayWidget', { ...widget, ...graph, bindings });
+      const pair = props as Record<string, { id: string }>;
+      assert.equal(pair.supports.id, P1);
+      assert.equal(pair.contradicts.id, P2);
+    }
+  }
+});
+
+test('direct display requires a type-only declaration and unambiguous cardinality', async t => {
+  const { run, call } = await widgetClient(t);
+  const graph = await run('createGraph', { title: 'Papers' });
+  await run('addBatch', { ...graph, nodes: [P1, P2].map(nodeId => ({
+    nodeId, kind: 'publication', label: nodeId, properties: {},
+  })), edges: [] });
+  const single = { nodeType: 'publication', many: false, typeOnly: true, description: 'Selected paper' };
+  const create = (inputs: object) => run('createWidget', { ...fixture, inputs });
+  const simple = await create({ paper: single });
+  const one = { ...graph, nodeIds: [P1] };
+  const two = { ...graph, nodeIds: [P2, P1] };
+  const { props } = await run('displayWidget', { ...simple, ...one });
+  assert.equal((props as { paper: { id: string } }).paper.id, P1);
+  const list = await create(fixture.inputs);
+  const ordered = await run('displayWidget', { ...list, ...two });
+  assert.deepEqual((ordered.props as { papers: { id: string }[] }).papers.map(p => p.id), two.nodeIds);
+  for (const many of [true, false]) {
+    const role = await create({ winners: { nodeType: 'publication', many, description: 'Prize winners' } });
+    const result = await call('displayWidget', { ...role, ...one });
+    assert.deepEqual(result.structuredContent, { unresolvedInputs: ['winners'] });
+  }
+  const multiple = await call('displayWidget', { ...simple, ...two });
+  assert.deepEqual(multiple.structuredContent, { unresolvedInputs: ['paper'] });
+  const repeated = await create({ left: single, right: single });
+  const reused = await call('displayWidget', { ...repeated, ...one });
+  assert.deepEqual(reused.structuredContent, { unresolvedInputs: ['left', 'right'] });
+  assert.deepEqual((await run('listWidgets', two)).widgets, [
+    { ...list, name: fixture.name, inputs: fixture.inputs, dependencies: fixture.dependencies },
+  ]);
 });
 
 test('same-kind roles use distinct evidence and report an unsupported role', async t => {
@@ -324,13 +390,12 @@ test('different named roles may share one eligible paper in every binding mode',
     const { inputs } = await find({ ...widget, ...query });
     for (const input of Object.values(inputs)) assert.equal(input.candidates[0].id, nodeId);
   }
-  for (const request of [{ ...graph, nodeIds: [nodeId] },
-    { ...graph, bindings: { primary: nodeId, mostCited: nodeId } }]) {
-    const { props } = await run('displayWidget', { ...widget, ...request });
-    const pair = props as Record<string, { id: string }>;
-    assert.equal(pair.primary.id, nodeId);
-    assert.deepEqual(pair.mostCited, pair.primary);
-  }
+  const { props } = await run('displayWidget', {
+    ...widget, ...graph, bindings: { primary: nodeId, mostCited: nodeId },
+  });
+  const pair = props as Record<string, { id: string }>;
+  assert.equal(pair.primary.id, nodeId);
+  assert.deepEqual(pair.mostCited, pair.primary);
 });
 
 test('a sibling role cannot displace a paraphrase with an explicit denial', async t => {
