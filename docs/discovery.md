@@ -97,14 +97,9 @@ own passages count, so a matching edge or neighbor cannot promote an
 unrelated endpoint. Inputs may share a node in every mode. The interface
 has no distinctness constraint.
 
-When several single inputs of one kind have different descriptions, check
-each description independently against the node as well. This keeps a
-strong subject match from filling an unsupported role. The description-only
-cutoff of 0.84 is empirical for the pinned M5 model. In the contrasting-role
-fixture the intended descriptions scored about 0.85 and the opposite
-descriptions about 0.83. No role takes a candidate away from another.
-The cutoff can miss paraphrases or admit unrelated hits. Rankings estimate
-relevance and cannot establish the truth of claims in the data.
+Single-node inputs have a separate [evidence check](#single-node-evidence).
+List inputs return ranked retrieval results. Treat lists as suggestions,
+including when a description contains a claim about a publication.
 
 A graph input needs evidence for its description and, when supplied, the
 subject. The evidence can come from different records in the same graph.
@@ -118,6 +113,40 @@ The web app shows compatible widgets on graph, node and fragment pages.
 Expand a suggestion for its MCP arguments. The equivalent catalogue filter
 is `listWidgets({graphId, nodeIds})` or `GET /api/widgets?graphId=…&nodeIds=…`
 (comma-separated IDs). Omit node IDs for a whole-graph selection.
+
+## Single-node evidence
+
+For automatic single-node inputs, M5 supplies candidates in the selected
+graph. The resolver checks each candidate in rank order, independently for
+each role. The check sees the subject, the full role description and one
+node's kind, label, description and properties. It sees neither the other
+inputs nor their scores. A change to the set of inputs can still change
+the graph chosen for an unscoped request. Use `graphId` to hold scope fixed.
+
+The [local verifier](../apps/backend/src/storage/role-evidence.ts) uses
+Ollama at `127.0.0.1:11434` and the installed `gemma4:12b` model. Only use
+a trusted local server. The client refuses redirects and checks the model
+listing for remote model or host metadata before submitting any records.
+No model is installed by the service. The model receives no author code,
+graph ID or credentials from the resolver.
+
+- A supported or contradicted decision requires a quote found in the
+  record. Bind the first supported node. A contradiction removes only that
+  candidate from this role. A quote verifies provenance, not interpretation.
+- If no candidate is supported and some evidence is inconclusive, the MCP
+  error names `unresolvedInputs`. This includes absent quotes and records
+  too large to send intact (7,000 UTF-8 bytes for the serialized input
+  within an 8,192-token context). Unavailable models, invalid responses and
+  timeouts also leave the affected role unresolved. Each role has a
+  45-second verification budget.
+- No retrieved candidate or only contradicted candidates gives
+  `missingInputs`. Neither error ships partial props or code.
+  Inspect records with `search` and `getNode` and use explicit bindings
+  when a person or agent has the necessary evidence.
+
+Model judgments are fallible, particularly with ambiguous wording,
+translations or adversarial graph text. The check interprets recorded
+claims. It cannot verify external facts or compute citation rankings.
 
 ## M6 verification
 
@@ -158,3 +187,26 @@ publication” and “Most cited publication”. The synthetic paper explicitly
 described itself as both. A subject request delivered the same node ID to
 both props and rendered “Magnetic orientation in migratory birds” under
 each heading. This checks role reuse, not citation counting.
+
+### Evidence verification after re-review
+
+On `bd00bec`, the MCP test reproduced a switch from the primary paper to
+the paper explicitly denying both roles when a second input was added.
+An unrelated prize claim with no supporting evidence also incorrectly
+resolved. The first multilingual positive test already passed on that
+commit. The expanded test also checks the Ukrainian and Russian denials
+after removing the positive record.
+
+The revised resolver passed those tests with Ollama 0.40.21 and local
+`gemma4:12b` (digest prefix `c7597fc90b86`). The host check repeated calls
+1–6, then opened the two-role widget with the reviewer's paraphrase
+“The first study in the series is the most frequently referenced.”
+A second record explicitly denied both roles. Both returned IDs belonged
+to the first record, and both headings showed its title. The host read
+the widget resource seven times.
+
+A separate image catalogue case checks that a retraction in a description
+can defeat an exact title match. The test verifies through MCP search
+that the retracted record ranks first before checking the widget result.
+Other tests cover inconclusive evidence, long records, offline and remote
+model responses, invented quotes and explicit binding after uncertainty.

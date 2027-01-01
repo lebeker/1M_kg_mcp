@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import type { User } from '../models/user';
 import type { DisplayRequest, Selection, Widget } from '../models/widget';
+import { localVerifierAvailable, verifyRole } from '../storage/role-evidence';
 import { Graphs } from '../storage/dgraph/graphs';
 import { SearchIndex } from '../storage/dgraph/search';
 import { LookupError, required } from './errors';
@@ -11,10 +12,24 @@ type Nodes = Awaited<ReturnType<NodeOperations['getNodes']>>;
 type Hit = { graphId: string; id: string; score: number };
 type Ranking = { name: string; spec: Inputs[string]; results: Hit[] };
 
-// A shared subject can dominate the joint query even when the passage
-// provides weak evidence for the specific role. Check the description on
-// its own for repeated single-node kinds. Never compare two roles' scores.
-const roleEvidenceFloor = 0.84;
+export class UnresolvedInputs extends LookupError {
+  constructor(readonly unresolvedInputs: string[], reason = 'Insufficient evidence') {
+    super(reason + ' for ' + unresolvedInputs.join(', ') + '. Supply explicit bindings with graphId.');
+  }
+}
+
+// Evaluate one role at a time. Neither the candidate order nor the evidence
+// presented to the classifier depends on other slots in the widget.
+async function resolveSingle(candidates: Nodes, description: string, subject?: string) {
+  const signal = AbortSignal.timeout(45000);
+  let uncertain = false;
+  for (const node of candidates) {
+    const verdict = await verifyRole(node, description, subject, signal);
+    if (verdict === 'supported') return [node];
+    if (verdict === 'unknown') uncertain = true;
+  }
+  return uncertain ? undefined : [];
+}
 
 export class MissingInputs extends LookupError {
   constructor(readonly missingInputs: string[]) {
@@ -86,13 +101,6 @@ export class InputResolver {
       return hits;
     };
 
-    const roles = new Map<string, Set<string>>();
-    for (const spec of Object.values(inputs)) {
-      if ('graph' in spec || spec.many) continue;
-      const descriptions = roles.get(spec.nodeType) ?? new Set<string>();
-      descriptions.add(spec.description);
-      roles.set(spec.nodeType, descriptions);
-    }
     const groups: Ranking[] = [];
     for (const [name, spec] of Object.entries(inputs)) {
       const kind = 'nodeType' in spec ? spec.nodeType : undefined;
@@ -106,11 +114,6 @@ export class InputResolver {
         const key = (h: Hit) => kind ? h.graphId + h.id : h.graphId;
         const relevant = new Set((await rank(subject, kind)).map(key));
         results = results.filter(hit => relevant.has(key(hit)));
-      }
-      if ('nodeType' in spec && !spec.many && roles.get(spec.nodeType)!.size > 1) {
-        const evidence = await rank(description, kind);
-        const supported = new Set(evidence.filter(h => h.score >= roleEvidenceFloor).map(h => h.graphId + h.id));
-        results = results.filter(hit => supported.has(hit.graphId + hit.id));
       }
       groups.push({ name, spec, results });
     }
@@ -126,9 +129,24 @@ export class InputResolver {
     const ids = new Set(ranked.flatMap(g => 'graph' in g.spec ? [] : g.hits.map(h => h.id)));
     const nodes = ids.size ? await this.lookup.getNodes(caller, scope, [...ids]) : [];
     const byId = new Map(nodes.map(n => [n.id, n]));
-    return this.props(caller, inputs, scope, ranked.map(({ name, spec, hits }) => ({
-      name, values: 'graph' in spec ? null : hits.map(h => byId.get(h.id)!).filter(n => n.kind === spec.nodeType),
-    })));
+    const resolved: ReturnType<typeof selected> = [];
+    const unresolved: string[] = [];
+    const singles = ranked.filter(g => 'nodeType' in g.spec && !g.spec.many);
+    if (singles.length && !await localVerifierAvailable(AbortSignal.timeout(3000)).catch(() => false))
+      throw new UnresolvedInputs(singles.map(g => g.name), 'Local role verifier unavailable');
+    for (const { name, spec, hits } of ranked) {
+      if ('graph' in spec) {
+        resolved.push({ name, values: null });
+        continue;
+      }
+      const candidates = hits.map(h => byId.get(h.id)!).filter(n => n.kind === spec.nodeType);
+      const values = spec.many ? candidates : await resolveSingle(candidates, spec.description, subject)
+        .catch(() => { throw new UnresolvedInputs([name], 'Local role verification failed'); });
+      if (values) resolved.push({ name, values });
+      else unresolved.push(name);
+    }
+    if (unresolved.length) throw new UnresolvedInputs(unresolved);
+    return this.props(caller, inputs, scope, resolved);
   }
 
   private async props(caller: User, inputs: Inputs, graphId: string, groups: ReturnType<typeof selected>) {

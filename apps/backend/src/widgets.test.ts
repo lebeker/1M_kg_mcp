@@ -294,3 +294,159 @@ test('different named roles may share one eligible paper in every binding mode',
     assert.deepEqual(pair.mostCited, pair.primary);
   }
 });
+
+test('a sibling role cannot displace a paraphrase with an explicit denial', async t => {
+  const { run, call } = await widgetClient(t);
+  const subject = 'Magnetic orientation in migratory birds';
+  const graph = await run('createGraph', { title: 'Field observations' });
+  const primary = { nodeType: 'publication', many: false, description: 'Primary publication' };
+  const mostCited = { ...primary, description: 'Most cited publication' };
+  const one = await run('createWidget', { ...fixture, inputs: { primary } });
+  const both = await run('createWidget', { ...fixture, inputs: { primary, mostCited } });
+  const good = randomUUID(), decoy = randomUUID();
+  await run('addBatch', { ...graph, nodes: [
+    { nodeId: good, kind: 'publication', label: subject, properties: {},
+      description: 'The first study in the series is the most frequently referenced.' },
+    { nodeId: decoy, kind: 'publication', label: subject + ': replication', properties: {},
+      description: 'This publication is neither the primary publication nor the most cited publication.' },
+  ], edges: [] });
+  const display = async (widget: Record<string, unknown>) =>
+    (await run('displayWidget', { ...widget, subject })).props as Record<string, { id: string }>;
+  const baseline = await display(one);
+  assert.equal(baseline.primary.id, good);
+  const pair = await display(both);
+  assert.deepEqual(pair.primary, baseline.primary);
+  assert.equal(pair.mostCited.id, good);
+  await run('deleteNode', { ...graph, id: decoy });
+  assert.deepEqual(await display(both), pair);
+  await run('updateNode', { ...graph, node: { nodeId: good, kind: 'publication', label: subject,
+    description: 'This publication is neither the primary publication nor the most cited publication.', properties: {} } });
+  const denied = await call('displayWidget', { ...both, subject });
+  assert.equal(denied.isError, true);
+  assert.deepEqual(denied.structuredContent, { missingInputs: ['primary', 'mostCited'] });
+});
+
+test('cross-language evidence for a role survives a more literal negated alternative', async t => {
+  const { run, call } = await widgetClient(t);
+  const subject = 'Coastal erosion in the Baltic Sea';
+  const widget = await run('createWidget', { ...fixture, inputs: {
+    reference: { nodeType: 'publication', many: false, description: 'Most cited publication' },
+  } });
+  for (const [description, denial] of [
+    ['Цю статтю цитують частіше за всі інші праці в цій галузі.', 'Це не найбільш цитована публікація.'],
+    ['На эту статью ссылаются чаще, чем на любую другую работу в этой области.', 'Это не самая цитируемая публикация.'],
+  ]) {
+    const graph = await run('createGraph', { title: 'Coastal research' });
+    const good = randomUUID();
+    await run('addBatch', { ...graph, nodes: [
+      { nodeId: good, kind: 'publication', label: subject + ' survey', description, properties: {} },
+      { nodeId: randomUUID(), kind: 'publication', label: subject, description: denial, properties: {} },
+    ], edges: [] });
+    const { props } = await run('displayWidget', { ...widget, ...graph, subject });
+    assert.equal((props as { reference: { id: string } }).reference.id, good);
+    await run('deleteNode', { ...graph, id: good });
+    const denied = await call('displayWidget', { ...widget, ...graph, subject });
+    assert.equal(denied.isError, true);
+    assert.deepEqual(denied.structuredContent, { missingInputs: ['reference'] });
+  }
+});
+
+test('unverified roles require explicit resolution without disclosing a widget or props', async t => {
+  const { run, call } = await widgetClient(t);
+  const subject = 'Freshwater algae';
+  const graph = await run('createGraph', { title: 'Pond surveys' });
+  const ids = [randomUUID(), randomUUID()];
+  await run('addBatch', { ...graph, nodes: ids.map((nodeId, i) => ({
+    nodeId, kind: 'study', label: subject, description: 'Sampling site ' + i, properties: {},
+  })), edges: [] });
+  const widget = await run('createWidget', { ...fixture, inputs: {
+    winner: { nodeType: 'study', many: false, description: 'Recipient of the research prize' },
+  } });
+  const result = await call('displayWidget', { ...widget, subject });
+  assert.equal(result.isError, true);
+  assert.deepEqual(result.structuredContent, { unresolvedInputs: ['winner'] });
+  const { props } = await run('displayWidget', { ...graph, ...widget, bindings: { winner: ids[1] } });
+  assert.equal((props as { winner: { id: string } }).winner.id, ids[1]);
+});
+
+test('a later correction cannot be dropped to make a long record fit the verifier', async t => {
+  const { run, call } = await widgetClient(t);
+  const subject = 'Turbine noise measurements';
+  const graph = await run('createGraph', { title: 'Engineering' });
+  await run('createNode', { ...graph, node: {
+    nodeId: randomUUID(), kind: 'dataset', label: subject, properties: {},
+    description: 'Peer reviewed dataset. ' + 'Calibration record. '.repeat(600) +
+      'Correction: this dataset has never undergone peer review.',
+  } });
+  const widget = await run('createWidget', { ...fixture, inputs: {
+    reference: { nodeType: 'dataset', many: false, description: 'Peer reviewed dataset' },
+  } });
+  const result = await call('displayWidget', { ...widget, subject });
+  assert.equal(result.isError, true);
+  assert.deepEqual(result.structuredContent, { unresolvedInputs: ['reference'] });
+});
+
+test('unavailable or remote verifiers receive no records, and invented quotes do not bind', async t => {
+  const { run, call } = await widgetClient(t);
+  const subject = 'River restoration';
+  const graph = await run('createGraph', { title: 'Water' });
+  const nodeId = randomUUID();
+  await run('createNode', { ...graph, node: { nodeId, kind: 'study', label: subject, properties: {} } });
+  const widget = await run('createWidget', { ...fixture, inputs: {
+    item: { nodeType: 'study', many: false, description: 'Original study' },
+  } });
+  const transport = globalThis.fetch;
+  let mode = '', sent = 0;
+  t.mock.method(globalThis, 'fetch', async (...args: Parameters<typeof fetch>) => {
+    const url = String(args[0]);
+    if (!url.startsWith('http://127.0.0.1:11434/')) return transport(...args);
+    if (url.endsWith('/api/tags')) {
+      if (mode === 'offline') throw new Error('Connection refused');
+      return Response.json({ models: [{ name: 'gemma4:12b', ...(mode === 'cloud' && { remote_model: 'remote' }) }] });
+    }
+    sent++;
+    return Response.json({ model: 'gemma4:12b', done: true, done_reason: 'stop',
+      message: { content: JSON.stringify({ decision: 'supported', evidence: 'Original study' }) } });
+  });
+  for (mode of ['offline', 'cloud', 'invented']) {
+    const result = await call('displayWidget', { ...widget, subject });
+    assert.equal(result.isError, true);
+    assert.deepEqual(result.structuredContent, { unresolvedInputs: ['item'] });
+    assert.equal(sent, mode === 'invented' ? 1 : 0);
+  }
+  mode = 'offline';
+  await run('displayWidget', { ...widget, ...graph, nodeIds: [nodeId] });
+  await run('displayWidget', { ...widget, ...graph, bindings: { item: nodeId } });
+  assert.equal(sent, 1);
+});
+
+test('a paraphrase can establish a role independently of a literal denial', async t => {
+  const { run } = await widgetClient(t);
+  const subject = 'Historic lighthouse photographs';
+  const role = 'Released into the public domain';
+  const graph = await run('createGraph', { title: 'Image catalogue' });
+  const eligible = randomUUID(), restricted = randomUUID();
+  await run('addBatch', { ...graph, nodes: [
+    { nodeId: restricted, kind: 'collection', label: subject, properties: {},
+      description: 'These photographs were not released into the public domain. The photographer reserves all rights.' },
+    { nodeId: eligible, kind: 'collection', label: subject + ' archive', properties: {},
+      description: 'The photographer dedicated all images to the public domain under CC0.' },
+  ], edges: [] });
+  const widget = await run('createWidget', { ...fixture, inputs: {
+    archive: { nodeType: 'collection', many: false, description: role },
+  } });
+  const check = async () => {
+    const { props } = await run('displayWidget', { ...widget, subject });
+    assert.equal((props as { archive: { id: string } }).archive.id, eligible);
+  };
+  await check();
+  // Exact title match, but the record itself retracts that claim.
+  const query = subject + ' ' + role;
+  await run('updateNode', { ...graph, node: {
+    nodeId: restricted, kind: 'collection', label: query, properties: {},
+    description: 'Correction: the title is wrong. The photographer refused to release any photographs into the public domain.',
+  } });
+  const { results } = await run('search', { ...graph, query, category: 'node', kind: 'collection' });
+  assert.equal((results as { id: string }[])[0].id, restricted);
+  await check();
+});
