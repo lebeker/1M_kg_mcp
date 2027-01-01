@@ -158,8 +158,9 @@ selects a widget, displays it in an MCP App and reuses it in a browser app.
   result through M2. Show missing inputs when a match is incomplete.
 
 **Exit** — The same widget works from a data selection and from a subject
-request. The agent supplies neither hand-picked node IDs nor field mappings
-for the subject request.
+request. The user supplies neither node IDs nor field mappings. The agent
+reviews evidence across accessible graphs, chooses one complete set of
+inputs and submits the bindings through MCP.
 
 ### M7 · Launch a hosted template · requires M6
 

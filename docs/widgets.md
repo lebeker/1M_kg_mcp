@@ -13,8 +13,9 @@ the wrapper. Authors supply the widgets.
 
 - Accept browser-ready JavaScript, an input description and dependencies.
   Declare React as a dependency and keep it out of the component bundle.
-- The backend [resolves the input](./discovery.md) and supplies a reusable HTML
-  wrapper. Each tool result delivers the selected data, dependencies and
+- The agent [reviews candidates](./discovery.md#m6-widget-calls) and binds
+  named inputs. The backend validates the selection and supplies a reusable HTML
+  wrapper. Each display result delivers the selected data, dependencies and
   widget module. The wrapper imports dependencies from esm.sh and starts React.
   The client runs the code. The backend neither executes nor compiles it.
 - A widget can run alone as an MCP App or as a named component in a

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { searchRequest } from './search';
 import { REACT_VERSION } from '../config';
 
 const name = z.string().regex(/^[A-Za-z][A-Za-z0-9_]*$/);
@@ -23,12 +24,16 @@ const selection = z.strictObject({
   nodeIds: z.array(id).min(1).optional(),
 });
 export const catalog = selection.refine(s => !s.nodeIds || s.graphId, 'Selection requires graphId');
+export const candidateRequest = searchRequest.pick({
+  graphId: true, offset: true, pageSize: true,
+}).extend({ widgetId: id, subject: searchRequest.shape.query.optional() });
+
 export const display = selection.extend({
   widgetId: id,
-  subject: z.string().trim().min(1).max(512).optional(),
+  graphId: id,
   bindings: z.record(name, z.union([id, z.array(id).min(1)])).optional(),
-}).refine(s => [s.subject, s.nodeIds, s.bindings].filter(Boolean).length <= 1 &&
-  (!(s.nodeIds || s.bindings) || s.graphId), 'Use a subject or a graph selection or explicit bindings');
+}).refine(s => !(s.nodeIds && s.bindings), 'Use nodeIds or named bindings');
+export type CandidateRequest = z.infer<typeof candidateRequest>;
 export type Selection = z.infer<typeof selection>;
 
 export type WidgetDefinition = z.infer<typeof definition>;

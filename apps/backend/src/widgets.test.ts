@@ -84,11 +84,11 @@ test('a widget cannot access nodes outside the caller grants', async t => {
   assert.equal(denied.isError, true);
   assert.match(JSON.stringify(denied.content), /Node not found/);
   assert.equal(denied.structuredContent, undefined);
-  const scoped = await client.callTool({ name: 'displayWidget', arguments: {
+  const scoped = await client.callTool({ name: 'findWidgetInputs', arguments: {
     widgetId: result.structuredContent?.widgetId, graphId: materials, subject: 'Ageing of steel components',
   } });
-  assert.equal(scoped.isError, true);
-  assert.deepEqual(scoped.structuredContent, { missingInputs: ['papers'] });
+  assert.deepEqual(CallToolResultSchema.parse(scoped).structuredContent?.missingInputs, ['papers']);
+  assert.doesNotMatch(JSON.stringify(scoped.structuredContent), /Tracks changes in steel/);
   const deniedSelection = await client.callTool({ name: 'listWidgets', arguments: {
     graphId: materials, nodeIds: [P3],
   } });
@@ -152,11 +152,22 @@ async function widgetClient(t: TestContext) {
     assert.ok(!result.isError && result.structuredContent, JSON.stringify(result.content));
     return result.structuredContent;
   }
-  return { app, base, run, call };
+  async function find(args: Record<string, unknown>) {
+    const data = await run('findWidgetInputs', args);
+    for (const key of ['code', 'props', 'bindings', 'graphId']) assert.ok(!(key in data));
+    return data as {
+      inputs: Record<string, { query: string; spec: unknown; candidates: {
+        id: string; graphId: string; category: string; evidence: { title: string; excerpt: string };
+        context: { descriptionStart: string; descriptionEnd?: string; descriptionOmitted: boolean; hasProperties: boolean };
+      }[] }>;
+      missingInputs: string[]; nextOffset: number | null;
+    };
+  }
+  return { app, base, run, call, find };
 }
 
 test('discover and display the same private widget by selection and subject', async t => {
-  const { base, run, call } = await widgetClient(t);
+  const { base, run, call, find } = await widgetClient(t);
   const { graphId } = await run('importGraph', { document: {
     meta: { schema: 'kg/1', title: 'Biology', app: 'viewer', requires: { tools: ['viewer'] } },
     nodes: [
@@ -181,25 +192,33 @@ test('discover and display the same private widget by selection and subject', as
     return (props as { papers: { id: string }[] }).papers.map(p => p.id);
   };
   assert.deepEqual(await papers(selection), [P1]);
-  const ranked = await papers({ subject });
-  assert.equal(ranked[0], P1);
-  assert.ok(ranked.every(id => id === P1 || id === P2));
-  assert.deepEqual(await papers({ subject, ...steel }), [P3]);
-  const { props } = await run('displayWidget', { ...single, subject });
+  const ranked = (await find({ ...widget, subject })).inputs.papers;
+  assert.deepEqual(ranked.spec, fixture.inputs.papers);
+  const [paper] = ranked.candidates;
+  assert.equal(paper.id, P1);
+  assert.match(paper.evidence.title, /lifespan/);
+  assert.deepEqual(await papers({ graphId: paper.graphId, bindings: { papers: [paper.id] } }), [P1]);
+  const scoped = await find({ ...widget, subject, ...steel });
+  assert.deepEqual(scoped.inputs.papers.candidates.map(c => c.id), [P3]);
+  const [selectedTopic] = (await find({ ...single, subject })).inputs.topic.candidates;
+  assert.equal(selectedTopic.id, T1);
+  const { props } = await run('displayWidget', { ...single, graphId: selectedTopic.graphId, bindings: { topic: selectedTopic.id } });
   assert.equal((props as { topic: { id: string } }).topic.id, T1);
-  const graph = await run('displayWidget', full);
+  const [match] = (await find(full)).inputs.map.candidates;
+  const graph = await run('displayWidget', { ...full, graphId: match.graphId });
   assert.deepEqual(graph.props, { map: await run('getGraph', { graphId }) });
   const mixed = await run('createWidget', { ...fixture, inputs: { ...fixture.inputs, topic } });
   const fragment = await run('displayWidget', { ...mixed, graphId, nodeIds: [T1, P1] });
   assert.deepEqual(fragment.props, { ...props as object, ...((await run('displayWidget', { ...widget, ...selection })).props as object) });
-  const missing = await call('displayWidget', { ...mixed, subject, ...steel });
+  assert.deepEqual((await find({ ...mixed, subject, ...steel })).missingInputs, ['topic']);
+  const missing = await call('displayWidget', { ...mixed, ...steel, bindings: { papers: [P3] } });
   assert.equal(missing.isError, true);
   assert.deepEqual(missing.structuredContent, { missingInputs: ['topic'] });
   assert.equal((await call('displayWidget', { ...selection, ...widget, subject })).isError, true);
 });
 
 test('same-kind roles use distinct evidence and report an unsupported role', async t => {
-  const { run, call } = await widgetClient(t);
+  const { run, call, find } = await widgetClient(t);
   const subject = 'Berberine and LDL cholesterol';
   const graph = await run('createGraph', { title: 'Synthetic evidence' });
   const positive = randomUUID(), negative = randomUUID();
@@ -212,18 +231,26 @@ test('same-kind roles use distinct evidence and report an unsupported role', asy
     supports: role('Evidence supporting a treatment'),
     contradicts: role('Evidence contradicting a treatment'),
   } });
-  const { props } = await run('displayWidget', { ...widget, subject });
+  const { inputs } = await find({ ...widget, subject });
+  assert.notEqual(inputs.supports.query, inputs.contradicts.query);
+  const supports = inputs.supports.candidates.find(c => c.evidence.title.startsWith('Trial supports'));
+  const contradicts = inputs.contradicts.candidates.find(c => c.evidence.title.startsWith('Evidence contradicting'));
+  assert.ok(supports && contradicts);
+  const { props } = await run('displayWidget', { ...widget, graphId: supports.graphId,
+    bindings: { supports: supports.id, contradicts: contradicts.id } });
   const pair = props as Record<string, { id: string }>;
   assert.equal(pair.supports.id, positive);
   assert.equal(pair.contradicts.id, negative);
   await run('deleteNode', { ...graph, id: negative });
-  const missing = await call('displayWidget', { ...widget, subject });
+  const remaining = await find({ ...widget, subject });
+  assert.ok(remaining.inputs.contradicts.candidates.every(c => c.id !== negative));
+  const missing = await call('displayWidget', { ...widget, ...graph, bindings: { supports: supports.id } });
   assert.equal(missing.isError, true);
   assert.deepEqual(missing.structuredContent, { missingInputs: ['contradicts'] });
 });
 
 test('same-kind fragment order cannot promote an unrelated endpoint for single or list inputs', async t => {
-  const { run } = await widgetClient(t);
+  const { run, find } = await widgetClient(t);
   const subject = 'Migrating songbirds detect the magnetic field of Earth';
   const graph = await run('createGraph', { title: 'References' });
   const relevant = randomUUID(), unrelated = randomUUID(), edgeId = randomUUID();
@@ -239,7 +266,12 @@ test('same-kind fragment order cannot promote an unrelated endpoint for single o
   async function check() {
     const { results } = await run('search', { ...graph, query: subject, kind: 'publication' });
     assert.equal((results as { category: string }[])[0].category, 'fragment');
-    const { props } = await run('displayWidget', { ...widget, subject });
+    const { inputs } = await find({ ...widget, subject });
+    const [first] = inputs.first.candidates;
+    assert.equal(first.category, 'node');
+    assert.equal(first.id, relevant);
+    const papers = inputs.papers.candidates.map(c => c.id);
+    const { props } = await run('displayWidget', { ...widget, graphId: first.graphId, bindings: { first: first.id, papers } });
     const data = props as { first: { id: string }; papers: { id: string }[] };
     assert.equal(data.first.id, relevant);
     assert.deepEqual(data.papers.map(n => n.id), [relevant]);
@@ -250,7 +282,7 @@ test('same-kind fragment order cannot promote an unrelated endpoint for single o
 });
 
 test('scoped graph props require evidence before any full graph read', async t => {
-  const { app, run, call } = await widgetClient(t);
+  const { app, run, call, find } = await widgetClient(t);
   const graph = await run('createGraph', { title: 'Ornithology' });
   const subject = 'Migratory birds navigate using magnetic fields';
   await run('createNode', { ...graph, node: {
@@ -263,18 +295,20 @@ test('scoped graph props require evidence before any full graph read', async t =
   } });
   const reads = t.mock.method(app.get(Graphs), 'find');
   for (const request of [{ ...full, subject: 'Baroque keyboard concertos' }, { ...mixed, subject }]) {
-    const result = await call('displayWidget', { ...graph, ...request });
-    assert.equal(result.isError, true);
-    assert.deepEqual(result.structuredContent, { missingInputs: ['map'] });
+    const result = await find({ ...graph, ...request });
+    assert.deepEqual(result.missingInputs, ['map']);
+    assert.equal((await call('displayWidget', { ...graph, ...request })).isError, true);
   }
   assert.equal(reads.mock.callCount(), 0);
   const selected = await run('displayWidget', { ...graph, ...full });
   assert.deepEqual(selected.props, { map: await run('getGraph', graph) });
-  assert.deepEqual((await run('displayWidget', { ...graph, ...full, subject })).props, selected.props);
+  const [candidate] = (await find({ ...graph, ...full, subject })).inputs.map.candidates;
+  assert.equal(candidate.graphId, graph.graphId);
+  assert.ok('roleMatch' in candidate);
 });
 
 test('different named roles may share one eligible paper in every binding mode', async t => {
-  const { run } = await widgetClient(t);
+  const { run, find } = await widgetClient(t);
   const subject = 'Magnetic orientation in migratory birds';
   const graph = await run('createGraph', { title: 'Ornithology' });
   const nodeId = randomUUID();
@@ -286,7 +320,11 @@ test('different named roles may share one eligible paper in every binding mode',
     primary: { nodeType: 'publication', many: false, description: 'Primary publication' },
     mostCited: { nodeType: 'publication', many: false, description: 'Most cited publication' },
   } });
-  for (const request of [{ subject }, {}, { ...graph, nodeIds: [nodeId] },
+  for (const query of [{ subject }, {}]) {
+    const { inputs } = await find({ ...widget, ...query });
+    for (const input of Object.values(inputs)) assert.equal(input.candidates[0].id, nodeId);
+  }
+  for (const request of [{ ...graph, nodeIds: [nodeId] },
     { ...graph, bindings: { primary: nodeId, mostCited: nodeId } }]) {
     const { props } = await run('displayWidget', { ...widget, ...request });
     const pair = props as Record<string, { id: string }>;
@@ -296,7 +334,7 @@ test('different named roles may share one eligible paper in every binding mode',
 });
 
 test('a sibling role cannot displace a paraphrase with an explicit denial', async t => {
-  const { run, call } = await widgetClient(t);
+  const { run, call, find } = await widgetClient(t);
   const subject = 'Magnetic orientation in migratory birds';
   const graph = await run('createGraph', { title: 'Field observations' });
   const primary = { nodeType: 'publication', many: false, description: 'Primary publication' };
@@ -310,24 +348,21 @@ test('a sibling role cannot displace a paraphrase with an explicit denial', asyn
     { nodeId: decoy, kind: 'publication', label: subject + ': replication', properties: {},
       description: 'This publication is neither the primary publication nor the most cited publication.' },
   ], edges: [] });
-  const display = async (widget: Record<string, unknown>) =>
-    (await run('displayWidget', { ...widget, subject })).props as Record<string, { id: string }>;
-  const baseline = await display(one);
-  assert.equal(baseline.primary.id, good);
-  const pair = await display(both);
-  assert.deepEqual(pair.primary, baseline.primary);
-  assert.equal(pair.mostCited.id, good);
-  await run('deleteNode', { ...graph, id: decoy });
-  assert.deepEqual(await display(both), pair);
-  await run('updateNode', { ...graph, node: { nodeId: good, kind: 'publication', label: subject,
-    description: 'This publication is neither the primary publication nor the most cited publication.', properties: {} } });
-  const denied = await call('displayWidget', { ...both, subject });
-  assert.equal(denied.isError, true);
-  assert.deepEqual(denied.structuredContent, { missingInputs: ['primary', 'mostCited'] });
+  const baseline = (await find({ ...one, subject })).inputs.primary;
+  const { inputs } = await find({ ...both, subject });
+  assert.deepEqual(inputs.primary, baseline);
+  for (const role of Object.values(inputs)) {
+    assert.match(role.candidates.find(c => c.id === decoy)!.context.descriptionStart, /neither/);
+    assert.match(role.candidates.find(c => c.id === good)!.context.descriptionStart, /first study/);
+  }
+  const { props } = await run('displayWidget', { ...both, ...graph, bindings: { primary: good, mostCited: good } });
+  const pair = props as Record<string, unknown>;
+  assert.deepEqual(pair.primary, pair.mostCited);
+  assert.equal((await call('displayWidget', { ...both, subject })).isError, true);
 });
 
 test('cross-language evidence for a role survives a more literal negated alternative', async t => {
-  const { run, call } = await widgetClient(t);
+  const { run, find } = await widgetClient(t);
   const subject = 'Coastal erosion in the Baltic Sea';
   const widget = await run('createWidget', { ...fixture, inputs: {
     reference: { nodeType: 'publication', many: false, description: 'Most cited publication' },
@@ -342,17 +377,20 @@ test('cross-language evidence for a role survives a more literal negated alterna
       { nodeId: good, kind: 'publication', label: subject + ' survey', description, properties: {} },
       { nodeId: randomUUID(), kind: 'publication', label: subject, description: denial, properties: {} },
     ], edges: [] });
-    const { props } = await run('displayWidget', { ...widget, ...graph, subject });
+    const { inputs } = await find({ ...widget, ...graph, subject });
+    const candidates = inputs.reference.candidates;
+    assert.ok(candidates.some(c => c.context.descriptionStart === denial));
+    const choice = candidates.find(c => c.context.descriptionStart === description)!;
+    const { props } = await run('displayWidget', { ...widget, graphId: choice.graphId, bindings: { reference: choice.id } });
     assert.equal((props as { reference: { id: string } }).reference.id, good);
     await run('deleteNode', { ...graph, id: good });
-    const denied = await call('displayWidget', { ...widget, ...graph, subject });
-    assert.equal(denied.isError, true);
-    assert.deepEqual(denied.structuredContent, { missingInputs: ['reference'] });
+    const remaining = await find({ ...widget, ...graph, subject });
+    assert.deepEqual(remaining.inputs.reference.candidates.map(c => c.context.descriptionStart), [denial]);
   }
 });
 
 test('unverified roles require explicit resolution without disclosing a widget or props', async t => {
-  const { run, call } = await widgetClient(t);
+  const { run, call, find } = await widgetClient(t);
   const subject = 'Freshwater algae';
   const graph = await run('createGraph', { title: 'Pond surveys' });
   const ids = [randomUUID(), randomUUID()];
@@ -364,13 +402,15 @@ test('unverified roles require explicit resolution without disclosing a widget o
   } });
   const result = await call('displayWidget', { ...widget, subject });
   assert.equal(result.isError, true);
-  assert.deepEqual(result.structuredContent, { unresolvedInputs: ['winner'] });
+  assert.equal(result.structuredContent, undefined);
+  const page = await find({ ...widget, subject });
+  assert.equal(page.inputs.winner.candidates.length, 2);
   const { props } = await run('displayWidget', { ...graph, ...widget, bindings: { winner: ids[1] } });
   assert.equal((props as { winner: { id: string } }).winner.id, ids[1]);
 });
 
-test('a later correction cannot be dropped to make a long record fit the verifier', async t => {
-  const { run, call } = await widgetClient(t);
+test('long descriptions expose early evidence, later corrections and a full record lookup', async t => {
+  const { run, find } = await widgetClient(t);
   const subject = 'Turbine noise measurements';
   const graph = await run('createGraph', { title: 'Engineering' });
   await run('createNode', { ...graph, node: {
@@ -381,47 +421,16 @@ test('a later correction cannot be dropped to make a long record fit the verifie
   const widget = await run('createWidget', { ...fixture, inputs: {
     reference: { nodeType: 'dataset', many: false, description: 'Peer reviewed dataset' },
   } });
-  const result = await call('displayWidget', { ...widget, subject });
-  assert.equal(result.isError, true);
-  assert.deepEqual(result.structuredContent, { unresolvedInputs: ['reference'] });
-});
-
-test('unavailable or remote verifiers receive no records, and invented quotes do not bind', async t => {
-  const { run, call } = await widgetClient(t);
-  const subject = 'River restoration';
-  const graph = await run('createGraph', { title: 'Water' });
-  const nodeId = randomUUID();
-  await run('createNode', { ...graph, node: { nodeId, kind: 'study', label: subject, properties: {} } });
-  const widget = await run('createWidget', { ...fixture, inputs: {
-    item: { nodeType: 'study', many: false, description: 'Original study' },
-  } });
-  const transport = globalThis.fetch;
-  let mode = '', sent = 0;
-  t.mock.method(globalThis, 'fetch', async (...args: Parameters<typeof fetch>) => {
-    const url = String(args[0]);
-    if (!url.startsWith('http://127.0.0.1:11434/')) return transport(...args);
-    if (url.endsWith('/api/tags')) {
-      if (mode === 'offline') throw new Error('Connection refused');
-      return Response.json({ models: [{ name: 'gemma4:12b', ...(mode === 'cloud' && { remote_model: 'remote' }) }] });
-    }
-    sent++;
-    return Response.json({ model: 'gemma4:12b', done: true, done_reason: 'stop',
-      message: { content: JSON.stringify({ decision: 'supported', evidence: 'Original study' }) } });
-  });
-  for (mode of ['offline', 'cloud', 'invented']) {
-    const result = await call('displayWidget', { ...widget, subject });
-    assert.equal(result.isError, true);
-    assert.deepEqual(result.structuredContent, { unresolvedInputs: ['item'] });
-    assert.equal(sent, mode === 'invented' ? 1 : 0);
-  }
-  mode = 'offline';
-  await run('displayWidget', { ...widget, ...graph, nodeIds: [nodeId] });
-  await run('displayWidget', { ...widget, ...graph, bindings: { item: nodeId } });
-  assert.equal(sent, 1);
+  const [hit] = (await find({ ...widget, subject })).inputs.reference.candidates;
+  assert.match(hit.context.descriptionStart, /^Peer reviewed/);
+  assert.ok(hit.context.descriptionOmitted);
+  assert.match(hit.context.descriptionEnd!, /never undergone peer review/);
+  const { node } = await run('getNode', { graphId: hit.graphId, id: hit.id });
+  assert.match((node as { description: string }).description, /Correction:/);
 });
 
 test('a paraphrase can establish a role independently of a literal denial', async t => {
-  const { run } = await widgetClient(t);
+  const { run, find } = await widgetClient(t);
   const subject = 'Historic lighthouse photographs';
   const role = 'Released into the public domain';
   const graph = await run('createGraph', { title: 'Image catalogue' });
@@ -436,7 +445,9 @@ test('a paraphrase can establish a role independently of a literal denial', asyn
     archive: { nodeType: 'collection', many: false, description: role },
   } });
   const check = async () => {
-    const { props } = await run('displayWidget', { ...widget, subject });
+    const { inputs } = await find({ ...widget, subject });
+    const selected = inputs.archive.candidates.find(c => c.context.descriptionStart.includes('CC0'))!;
+    const { props } = await run('displayWidget', { ...widget, graphId: selected.graphId, bindings: { archive: selected.id } });
     assert.equal((props as { archive: { id: string } }).archive.id, eligible);
   };
   await check();
@@ -449,4 +460,52 @@ test('a paraphrase can establish a role independently of a literal denial', asyn
   const { results } = await run('search', { ...graph, query, category: 'node', kind: 'collection' });
   assert.equal((results as { id: string }[])[0].id, restricted);
   await check();
+});
+
+test('an exact hit in an incomplete graph does not hide a lower-ranked complete graph', async t => {
+  const { run, find, call } = await widgetClient(t);
+  const subject = 'Magnetic orientation in migratory birds';
+  const complete = await run('createGraph', { title: 'Field work' });
+  const partial = await run('createGraph', { title: 'Follow-up' });
+  const paper = randomUUID(), topic = randomUUID(), decoy = randomUUID();
+  await run('addBatch', { ...complete, nodes: [
+    { nodeId: paper, label: subject, kind: 'publication', properties: { appendix: 'Appendix text. '.repeat(520) },
+      description: 'The first study in the series is the most frequently referenced.' },
+    { nodeId: topic, label: subject, kind: 'topic', properties: {} },
+  ], edges: [] });
+  await run('createNode', { ...partial, node: {
+    nodeId: decoy, label: subject + ' Primary publication', kind: 'publication', properties: {},
+    description: 'This publication is neither the primary publication nor the most cited publication.',
+  } });
+  const primary = { nodeType: 'publication', many: false, description: 'Primary publication' };
+  const solo = await run('createWidget', { ...fixture, inputs: { primary } });
+  const both = await run('createWidget', { ...fixture, inputs: {
+    primary, topic: { nodeType: 'topic', many: false, description: subject },
+  } });
+  const baseline = await find({ ...solo, subject });
+  const all = await find({ ...both, subject });
+  assert.deepEqual(all.inputs.primary, baseline.inputs.primary);
+  assert.deepEqual(all.inputs.primary.candidates.map(c => c.id), [decoy, paper]);
+  const first = await find({ ...both, subject, pageSize: 1 });
+  assert.equal(first.nextOffset, 1);
+  assert.match(first.inputs.primary.candidates[0].context.descriptionStart, /neither/);
+  const next = await find({ ...both, subject, pageSize: 1, offset: first.nextOffset });
+  assert.equal(next.nextOffset, null);
+  const [chosen] = next.inputs.primary.candidates;
+  assert.equal(chosen.graphId, complete.graphId);
+  assert.ok(chosen.context.hasProperties);
+  assert.match(chosen.context.descriptionStart, /first study/);
+  assert.doesNotMatch(JSON.stringify(chosen), /Appendix text/);
+  const companion = first.inputs.topic.candidates.find(c => c.graphId === chosen.graphId)!;
+  const bindings = { primary: chosen.id, topic: companion.id };
+  const { props } = await run('displayWidget', { ...both, graphId: chosen.graphId, bindings });
+  const pair = props as Record<string, { id: string }>;
+  assert.equal(pair.primary.id, paper);
+  assert.equal(pair.topic.id, topic);
+  const limited = await find({ ...both, ...partial, subject });
+  assert.deepEqual(limited.missingInputs, ['topic']);
+  assert.deepEqual(limited.inputs.primary.candidates.map(c => c.id), [decoy]);
+  assert.equal((await call('displayWidget', { ...both, ...partial, bindings })).isError, true);
+  await run('deleteNode', { ...complete, id: paper });
+  assert.equal((await call('displayWidget', { ...both, ...complete, bindings })).isError, true);
 });

@@ -43,7 +43,9 @@ If the host reuses HTML, test delivering the input with each tool result.
    topic in Materials and expect no match. The tool must keep the scope.
 3. Select P1 in the web interface. Expect the publication widget among
    compatible choices and the topic widget excluded. Repeat from MCP with
-   the publication widget and the original question. Verify P1 appears first.
+   `listWidgets` and `findWidgetInputs` using the original question. Verify P1
+   appears first. Have the agent inspect the evidence, exclude irrelevant
+   publications and pass its chosen IDs to `displayWidget` in one graph.
 4. Have the author submit an application through `createTemplate`. It
    navigates topics, follows edges and passes the resulting publications
    to the registered component. Launch it through the KG skill in a new tab.

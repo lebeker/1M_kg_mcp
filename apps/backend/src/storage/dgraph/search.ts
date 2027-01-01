@@ -44,7 +44,7 @@ function ranking(access: string, { category, kind }: SearchRequest, limit: numbe
   }`;
 }
 
-async function results(read: TransactionRead, scopes: Scope[], access: string, input: SearchRequest) {
+async function results(read: TransactionRead, scopes: Scope[], access: string, input: SearchRequest, includeContext: boolean) {
   // For how-questions embed the topic, keeping the original for literal matches.
   const topic = input.query.endsWith('?')
     ? input.query.replace(/^(?:how (?:do|does|did)|як|как)\s+/iu, '').replace(/\?+$/, '').trimEnd()
@@ -91,7 +91,17 @@ async function results(read: TransactionRead, scopes: Scope[], access: string, i
         doc = graphDocument(root);
         if (position) doc.evidence.excerpt = passages([root.title, root.description], decode({ ...h }, graphFields))[position];
       }
-      return { graphId: root.graphId, graphTitle: root.title, ...doc, score: Math.min(1, h.score) };
+      const hit = { graphId: root.graphId, graphTitle: root.title, ...doc, score: Math.min(1, h.score) };
+      if (!includeContext || !('parent' in h)) return hit;
+      // Preserve the winning passage and give the agent context even when
+      // the title wins or a late correction appears outside the excerpt.
+      const description = h.description ?? '';
+      return { ...hit, context: {
+        descriptionStart: description.slice(0, 600),
+        ...(description.length > 600 && { descriptionEnd: description.slice(Math.max(600, description.length - 600)) }),
+        descriptionOmitted: description.length > 1200,
+        hasProperties: Object.keys(decode({ ...h }, nodeFields)).length > 0,
+      } };
     }),
     nextOffset: hits.length > end ? end : null,
   };
@@ -106,7 +116,7 @@ export class SearchIndex {
     return roots.length;
   }
 
-  async search(userId: string, input: SearchRequest) {
+  async search(userId: string, input: SearchRequest, includeContext = false) {
     const empty = {results: [], nextOffset: null};
     if (input.kind && input.category === 'graph') return empty;
     const access = readScope(userId, input.graphId);
@@ -119,7 +129,7 @@ export class SearchIndex {
         if (!roots.length) return { page: empty };
         const dirty = roots.filter(g => version(g.revision) !== g.stamp);
         if (dirty.length) return { dirty };
-        return { page: await results(read, roots, access, input), roots };
+        return { page: await results(read, roots, access, input, includeContext), roots };
       });
       if (state.page) {
         // A revocation during scoring must invalidate the entire page, including pagination.

@@ -16,12 +16,9 @@ and [design decisions](docs/index.md).
 ## Run locally
 
 Use Node.js 22.13+, pnpm 10.32.1 and Docker Compose v2.
-Automatic single-node binding and the full integration suite also need
-a running local Ollama server on 127.0.0.1:11434 with `gemma4:12b`
-(about 7.7 GB on the verification machine). Run `ollama pull gemma4:12b`
-if absent. Without it, automatic single-node requests with candidates
-return `unresolvedInputs`. Explicit bindings, selections, list and graph
-retrieval work without Ollama. See [evidence handling](docs/discovery.md#single-node-evidence).
+For widget requests, the calling agent reviews M5 evidence and supplies
+bindings. The backend uses the existing search embedding model and requires
+no generative model service.
 
 ```sh
 pnpm install --frozen-lockfile
