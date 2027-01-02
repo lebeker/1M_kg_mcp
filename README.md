@@ -47,4 +47,6 @@ See [M6 widget discovery](docs/discovery.md#m6-widget-calls) for selection,
 subject search and MCP App display.
 
 See [M7 hosted templates](docs/templates.md#m7-calls) for registration, KG skill
-discovery and the separate browser tab.
+discovery and the separate browser tab. Use the [M7 skill revision](https://github.com/lebeker/1M_kg_skill/tree/96660a20eced1c8f6b1e5b0d8496f98f522606e4)
+for the [clean-start verification](docs/templates.md#m7-verification).
+Existing installations need `pnpm db:migrate` before restarting the backend.

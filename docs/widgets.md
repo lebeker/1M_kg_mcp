@@ -24,13 +24,11 @@ the wrapper. Authors supply the widgets.
 - A widget can run alone as an MCP App or as a named component in a
   [template](./templates.md). The catalog exposes interfaces and dependencies.
 
-Shared widgets carry an unverified flag and a visible warning so authors can
-inspect them before reuse. Users can report a widget. A warning communicates
-trust status and provides no execution isolation. Personal widgets need no
-publication review.
+M7 resolves each named reference to the current private widget at launch.
+An update affects the next launch. A deleted widget or conflicting dependency
+version prevents launch. See [template registration](./templates.md#m7-calls).
 
 ## Deferred
 
-Keep dependency versions grouped by library. Resolve incompatible combinations
-when they arise. Whether templates pin widget revisions or follow updates is
-open. Nested widgets, ratings, screenshots and review of popular widgets can wait.
+Sharing, trust warnings, reporting, nested widgets, ratings, screenshots
+and publication review remain future work.

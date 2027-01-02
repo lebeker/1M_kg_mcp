@@ -22,11 +22,12 @@ problems. The structural matching algorithm remains open.
 
 ## Application and capability discovery
 
-Widget input binding is not the entire application-selection workflow.
-The KG skill also needs to discover full applications by task and inspect
-their graph conventions and required/recommended agent capabilities, as it
-does with local app declarations. Return that information without claiming
-that those capabilities are installed in the host. See the
+For a full application, pass the structured content of `listTemplates` to
+the KG skill’s `suggest-hosted` command. It matches keywords and Unicode words
+in titles and purposes, including short terms. Unranked declarations remain
+available for inspection. Check graph conventions, required capabilities and
+optional recommendations before [launching the template](./templates.md#m7-calls).
+A missing local skill file leaves host availability unknown. See the
 [client contract](./skill-integration.md#additional-agent-capabilities).
 
 ## POC check

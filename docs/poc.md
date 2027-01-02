@@ -6,7 +6,10 @@ description: Test graph discovery, widget delivery and browser application launc
 
 # MCP proof of concept
 
-**Proposed test.** Can an agent answer “What do we have on cellular ageing
+**Passed in M7.** See the [clean-start results and replay instructions](./templates.md#m7-verification)
+for the scripted workflow, tested host and limitations.
+
+Can an agent answer “What do we have on cellular ageing
 in yeast?” and turn the result into an interactive application without
 changing the service code?
 

@@ -15,13 +15,13 @@ The KG skill opens it in a separate browser tab. Only individual
 An author can list available widgets, inspect their interfaces and refer to
 them by name in application code. `createTemplate` accepts browser-ready
 JavaScript and dependencies. A template can implement its own interactions
-and state using browser storage or graph metadata. There is no requirement
-to publish templates for reuse.
+and keep navigation state in memory. The M7 sandbox has no access to the
+service origin’s browser storage. Templates stay private.
 
 | Mode | Launch and data |
 | --- | --- |
 | Hosted | Open the service URL with a graph ID. The service resolves the graph. The launch HTML carries no full graph copy. |
-| Free local | Open a standalone page with embedded graph data. Size affects load time and CDN imports may need connectivity. There is no cloud synchronization. |
+| Free local | Open a standalone page with embedded graph data. The KG skill’s local viewer works offline. There is no cloud synchronization. |
 
 Cloud templates stay on the service. The KG skill can use graph tools for
 remote changes. A template editing API is outside the POC.
@@ -53,6 +53,10 @@ only. A template receives the entire selected graph and can make network request
    and IDs. Pass the structured content to the skill's `open-hosted` command
    to open a separate tab. For inline display use `displayWidget` instead.
 
+The [skill CLI guide](https://github.com/lebeker/1M_kg_skill/blob/96660a20eced1c8f6b1e5b0d8496f98f522606e4/references/apps.md#hosted-discovery)
+covers stdin, the loopback origin and the `--print-only` browser handoff.
+Use these fields for `createTemplate`.
+
 | Field | Example and contract |
 | --- | --- |
 | `declaration` | [Library declaration](../examples/library.json) using the [pinned app fields](./skill-integration.md). Supply id, title, purpose, requires, kinds and edges. Extra conventions survive discovery and launch. The local app name remains distinct from service UUIDs. |
@@ -72,8 +76,9 @@ unavailable in that frame. Module imports require esm.sh connectivity.
 The [browser test](../apps/web/templates.test.mjs) retains the synthetic kg/1
 inputs, tool calls and assertions for the [POC](./poc.md). It starts an isolated
 database stack and drives the unmodified host. Build the [pinned M2 basic-host](./m2.md#repeat-the-local-test)
-through its build step, leaving ports 18080 and 8081 free. Use the KG skill
-checkout with the M7 CLI changes alongside this repository, or set `KG_ENGINE`
+through its build step, leaving ports 18080 and 8081 free. Place the
+[pinned KG skill](https://github.com/lebeker/1M_kg_skill/tree/96660a20eced1c8f6b1e5b0d8496f98f522606e4)
+in `../1M_kg_skill` relative to the repository root, or set `KG_ENGINE`
 to its absolute `scripts/kg.py` path. Install Playwright Chromium or set
 `CHROMIUM_PATH` to a compatible executable.
 

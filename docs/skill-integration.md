@@ -30,12 +30,15 @@ Where representations differ, document the mapping at the interface.
 ## Authoritative client context
 
 The pre-MCP baseline is [skill-v0.0.61](https://github.com/lebeker/1M_kg_skill/tree/7393506d685ea118b58e96d563deeca74ba1ff62)
-(commit `7393506d685ea118b58e96d563deeca74ba1ff62`). Consult these sources before changing either side of the
-interface:
+(commit `7393506d685ea118b58e96d563deeca74ba1ff62`).
 
-- [SKILL.md](https://github.com/lebeker/1M_kg_skill/blob/7393506d685ea118b58e96d563deeca74ba1ff62/SKILL.md) — the agent workflow, workspace and application selection.
-- [references/format.md](https://github.com/lebeker/1M_kg_skill/blob/7393506d685ea118b58e96d563deeca74ba1ff62/references/format.md) — kg/1 field semantics, graph conventions and portability.
-- [references/apps.md](https://github.com/lebeker/1M_kg_skill/blob/7393506d685ea118b58e96d563deeca74ba1ff62/references/apps.md) — app declaration, discovery, requirements and local installation model.
+The [M7 client](https://github.com/lebeker/1M_kg_skill/tree/96660a20eced1c8f6b1e5b0d8496f98f522606e4)
+adds hosted discovery and launch while preserving the local kg/1 format.
+Consult these pinned M7 sources before changing either side of the interface.
+
+- [SKILL.md](https://github.com/lebeker/1M_kg_skill/blob/96660a20eced1c8f6b1e5b0d8496f98f522606e4/SKILL.md) — the agent workflow, workspace and application selection.
+- [references/format.md](https://github.com/lebeker/1M_kg_skill/blob/96660a20eced1c8f6b1e5b0d8496f98f522606e4/references/format.md) — kg/1 field semantics, graph conventions and portability.
+- [references/apps.md](https://github.com/lebeker/1M_kg_skill/blob/96660a20eced1c8f6b1e5b0d8496f98f522606e4/references/apps.md) — app declaration, discovery, requirements and local installation model.
 
 These references are pinned so a review is reproducible. The skill owns the
 existing file and application contracts; this repository owns the MCP and
@@ -74,8 +77,9 @@ or synchronization machinery. File exchange is useful at the boundary, but
 passing an import/reimport test does not establish that the agent can use
 the service.
 
-Extend [the POC acceptance scenario](./poc.md) with compatibility checks
-as the relevant interfaces become available:
+Use these checks alongside the [POC scenario](./poc.md). The [M7 verification](./templates.md#m7-verification)
+records which steps ran through the CLI and browser. A filesystem check can establish that a
+skill file exists. The host must confirm whether it can use the capability.
 
 | Check | Observable result |
 | --- | --- |
@@ -111,6 +115,4 @@ For a change to a public interface:
    failure cases as well as happy paths; verify through the real client
    or record why that verification is not yet possible.
 
-This page specifies the boundary and proposed compatibility checks, not
-tested implementation status or a new roadmap. Use the existing milestones
-that own application discovery, graph operations and template delivery.
+See the [roadmap](../ROADMAP.md) for milestone status and delivery order.

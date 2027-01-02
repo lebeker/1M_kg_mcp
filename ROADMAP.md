@@ -22,7 +22,9 @@ passed [verification](docs/discovery.md#m6-verification) in
 
 **M7 complete.** [Hosted applications](docs/templates.md#m7-calls) passed
 the [clean-start browser check](docs/templates.md#m7-verification) with
-the companion KG skill changes. Stage 3 is complete.
+[service PR #9](https://github.com/lebeker/1M_kg_mcp/pull/9) and
+[KG skill PR #1](https://github.com/lebeker/1M_kg_skill/pull/1).
+Stage 3 is complete. M8 starts the hosted beta with accounts and client authorization.
 
 Each stage ends with a working result that the next stage can build on.
 
