@@ -4,7 +4,7 @@ okf_version: "0.1"
 
 # MCP design decisions
 
-Update the relevant page when a decision changes. The implementation roadmap
+Update the relevant page when a decision changes. The [implementation roadmap](../ROADMAP.md)
 tracks delivery stages. Deferred ideas stay with their design notes.
 
 - [Widgets](./widgets.md) — How authors supply code and share components.
@@ -20,3 +20,4 @@ tracks delivery stages. Deferred ideas stay with their design notes.
 - [Neighborhood benchmarks](./benchmarks/neighborhood.md) — Compare traversal strategies and measure cursor paging.
 - [M5 search storage decision](./search-storage.md) — Why Dgraph replaced pgvector, benchmark history and scaling limits.
 - [M5 search and discovery](m5.md) — Search, index maintenance and browser verification.
+- [M6 widget discovery](./discovery.md#m6-widget-calls) — Review candidates, bind named roles and [verify display in an MCP Apps host](./discovery.md#direct-selection-in-the-apps-host).

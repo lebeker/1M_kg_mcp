@@ -176,6 +176,11 @@ cannot assign roles.
 
 ## M6 verification
 
+[PR #8](https://github.com/lebeker/1M_kg_mcp/pull/8) completed M6.
+The production build and all 44 backend tests passed. Chromium checks
+covered widget suggestions on graphs with 2 and 5,002 nodes. Hosted
+template launch remains part of M7 in the [roadmap](../ROADMAP.md).
+
 The [SDK integration tests](../apps/backend/src/widgets.test.ts) exercise
 the MCP contract with PostgreSQL and Dgraph. They assert what evidence the
 caller receives and what happens to explicit client choices. They do not
