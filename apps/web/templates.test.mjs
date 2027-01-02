@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -36,8 +38,12 @@ async function call(name, args = {}) {
   return result.structuredContent;
 }
 
+const home = mkdtempSync(join(tmpdir(), 'kg-skill-'));
 function kg(input, ...args) {
-  return execFileSync('python3', [skill, ...args], { input: JSON.stringify(input), encoding: 'utf8', stdio: 'pipe' }).trim();
+  return execFileSync('python3', [skill, ...args], {
+    input: JSON.stringify(input), encoding: 'utf8', stdio: 'pipe', cwd: home,
+    env: { HOME: home, PATH: process.env.PATH, PYTHONUTF8: '1' },
+  }).trim();
 }
 
 const [P1, P2, T1, P3] = [1, 2, 3, 4].map(i => '10000000-0000-4000-8000-00000000000' + i);
@@ -129,11 +135,25 @@ try {
   const { templateId } = await call('createTemplate', {
     declaration, code: example('library.js'), dependencies: { react: '19.2.0' }, widgets: { Publications: widgetId },
   });
+  const { templateId: multilingual } = await call('createTemplate', {
+    declaration: { id: 'reading', title: 'Публикации', purpose: 'Публікації про AI',
+      requires: { skills: ['okf'] }, kinds: [], edges: [] },
+    code: 'export default () => null', dependencies: { react: '19.2.0' }, widgets: {},
+  });
   const catalog = await call('listTemplates');
-  const unavailable = structuredClone(catalog);
-  unavailable.templates[0].declaration.requires.skills.push('absent-poc-skill');
-  const warning = kg(unavailable, 'suggest-hosted', 'Browse publications by topic');
-  assert.match(warning, /absent-poc-skill[\s\S]*not found/);
+  const warning = kg(catalog, 'suggest-hosted', 'Публикации');
+  assert.match(warning, /okf[\s\S]*not found on disk.*host availability unknown/);
+  const installed = join(home, '.codex', 'skills', 'okf');
+  mkdirSync(installed, { recursive: true });
+  writeFileSync(join(installed, 'SKILL.md'), '# okf');
+  for (const ask of ['Публикации', 'ПУБЛІКАЦІЇ', 'AI']) {
+    const ranked = kg(catalog, 'suggest-hosted', ask);
+    assert.ok(ranked.startsWith('template  ' + multilingual), ranked);
+    assert.match(ranked, /okf\s+found .*\.codex\/skills\/okf/);
+  }
+  const fallback = kg(catalog, 'suggest-hosted', 'unrelated');
+  assert.ok(fallback.startsWith('Unranked') && fallback.includes(multilingual) && fallback.includes(templateId));
+  console.log('multilingual discovery, fallback and global Codex skill checks passed');
   const guide = kg(catalog, 'suggest-hosted', 'Browse publications by topic');
   console.log(guide);
   assert.ok(guide.includes(templateId) && guide.includes('openalex') && guide.includes('topic → publication'));
@@ -161,6 +181,7 @@ try {
   console.log('topic and all publications passed');
 } finally {
   host.kill();
+  rmSync(home, { recursive: true, force: true });
   await browser.close();
   await client.close();
   await server.close();
