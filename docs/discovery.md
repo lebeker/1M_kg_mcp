@@ -46,7 +46,7 @@ Register [the publications example](../examples/publications.json) with
 It returns IDs, names, named inputs and browser dependencies. Use `getWidget`
 to inspect code. JavaScript dependencies describe the browser runtime. They
 make no claims about agent tools or installed KG apps. Full application
-registration belongs to M7.
+registration uses [createTemplate](./templates.md#m7-calls).
 
 Each required input takes one of these forms:
 
@@ -179,7 +179,7 @@ cannot assign roles.
 [PR #8](https://github.com/lebeker/1M_kg_mcp/pull/8) completed M6.
 The production build and all 44 backend tests passed. Chromium checks
 covered widget suggestions on graphs with 2 and 5,002 nodes. Hosted
-template launch remains part of M7 in the [roadmap](../ROADMAP.md).
+template launch has a [separate M7 check](./templates.md#m7-verification).
 
 The [SDK integration tests](../apps/backend/src/widgets.test.ts) exercise
 the MCP contract with PostgreSQL and Dgraph. They assert what evidence the

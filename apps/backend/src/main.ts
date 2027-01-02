@@ -1,4 +1,6 @@
 import 'reflect-metadata';
+import { OperationsModule } from './operations/operations.module';
+import { LaunchController } from './web/launch.controller';
 import type { Request, Response, NextFunction } from 'express';
 import { Global, Module } from '@nestjs/common';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -12,7 +14,8 @@ import { WebModule } from './web/web.module';
 export async function start(mcpOnly: boolean, port = PORT, caller: User | null = localCaller) {
   @Global()
   @Module({
-    imports: mcpOnly ? [McpModule] : [McpModule, WebModule],
+    imports: [OperationsModule, McpModule, ...(mcpOnly ? [] : [WebModule])],
+    controllers: [LaunchController],
     providers: [{ provide: User, useValue: caller }],
     exports: [User],
   })

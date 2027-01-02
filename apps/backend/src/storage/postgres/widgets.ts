@@ -34,6 +34,13 @@ export class Widgets {
     return rows[0];
   }
 
+  async components(owner: string, ids: string[]) {
+    const { rows } = await this.db.query<Pick<Widget, 'widgetId' | 'code' | 'dependencies'>>(`
+      SELECT widget_id AS "widgetId", code, dependencies
+      FROM widgets WHERE owner_id=$1 AND widget_id=ANY($2::uuid[])`, [owner, ids]);
+    return new Map(rows.map(row => [row.widgetId, row]));
+  }
+
   async update(owner: string, id: string, data: WidgetDefinition) {
     const { name, code, inputs, dependencies } = definition.parse(data);
     const updated = await this.db.query(

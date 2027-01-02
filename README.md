@@ -31,7 +31,7 @@ pnpm start
 
 Run `pnpm web` separately and open http://127.0.0.1:5186. Search by question or
 topic, or use `pnpm lookup <graphId> <nodeId>` through MCP.
-Use `pnpm mcp` in place of `pnpm start` for MCP alone on port 41731.
+Use `pnpm mcp` in place of `pnpm start` for MCP and template launch routes on port 41731.
 
 **Local use only.** All clients share the fixed local identity. The database
 starts empty. Use [M4 graph operations and exchange](docs/m4.md) to create,
@@ -45,3 +45,6 @@ See [M3 setup and measurements](docs/m3.md) and the historical
 
 See [M6 widget discovery](docs/discovery.md#m6-widget-calls) for selection,
 subject search and MCP App display.
+
+See [M7 hosted templates](docs/templates.md#m7-calls) for registration, KG skill
+discovery and the separate browser tab.

@@ -18,8 +18,11 @@ limits of the measurements.
 
 **M6 complete.** [Widget discovery and input binding](docs/discovery.md#m6-widget-calls)
 passed [verification](docs/discovery.md#m6-verification) in
-[PR #8](https://github.com/lebeker/1M_kg_mcp/pull/8). Stage 3 continues
-with M7, which adds hosted templates and the full browser launch check.
+[PR #8](https://github.com/lebeker/1M_kg_mcp/pull/8).
+
+**M7 complete.** [Hosted applications](docs/templates.md#m7-calls) passed
+the [clean-start browser check](docs/templates.md#m7-verification) with
+the companion KG skill changes. Stage 3 is complete.
 
 Each stage ends with a working result that the next stage can build on.
 

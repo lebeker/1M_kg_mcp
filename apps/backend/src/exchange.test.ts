@@ -22,13 +22,14 @@ async function connect(t: TestContext) {
   return { app, base, call, client };
 }
 
-test('MCP advertises every graph and widget tool', async t => {
+test('MCP advertises every graph, widget and template tool', async t => {
   const { client } = await connect(t);
   const names = (await client.listTools()).tools.map(tool => tool.name).sort();
   const crud = ['Graph', 'Node', 'Edge', 'Widget'].flatMap(model =>
     ['create', 'get', 'update', 'delete'].map(verb => verb + model));
   assert.deepEqual(names, [...crud, 'search', 'listGraphs', 'getGraphOverview', 'getNeighborhood', 'addBatch',
-    'importGraph', 'exportGraph', 'listWidgets', 'findWidgetInputs', 'displayWidget'].sort());
+    'importGraph', 'exportGraph', 'listWidgets', 'findWidgetInputs', 'displayWidget',
+    'createTemplate', 'getTemplate', 'listTemplates', 'launchTemplate'].sort());
 });
 
 test('populate an empty store via MCP, edit via HTTP, traverse and exchange kg/1', async t => {
