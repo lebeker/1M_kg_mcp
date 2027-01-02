@@ -1,0 +1,14 @@
+{
+  "id": "library",
+  "title": "Reading by topic",
+  "purpose": "Browse publications by topic or read all papers in one graph.",
+  "keywords": ["publications", "papers", "topic"],
+  "requires": { "skills": ["kg"], "plugins": [], "tools": [] },
+  "recommends": { "tools": ["openalex"] },
+  "tool_notes": { "openalex": "Find additional works for a topic." },
+  "kinds": [
+    { "kind": "publication", "meaning": "A paper with a title and summary." },
+    { "kind": "topic", "meaning": "A subject in the reading list." }
+  ],
+  "edges": [{ "pattern": "topic → publication", "label": "cites" }]
+}

@@ -11,7 +11,7 @@ function compose(...args: string[]) {
   return execFileSync('docker', ['compose', '-p', project, ...args], { cwd, env, encoding: 'utf8' });
 }
 
-if (require.main === module) {
+function main() {
   try {
     compose('up', '-d', '--wait');
     const port = (service: string, internal: string) =>
@@ -23,6 +23,10 @@ if (require.main === module) {
     run('--test', join(output, 'testing/startup.test.js'));
     run(join(output, 'storage/migrate.js'));
     run(join(output, 'storage/migrate.js'));
+    if (process.argv.includes('--poc')) {
+      run(join(cwd, 'apps/web/templates.test.mjs'));
+      return;
+    }
     run('--test', join(output, 'exchange.test.js'));
     run('--test', join(output, 'storage.test.js'));
     const tests = readdirSync('src', { recursive: true, encoding: 'utf8' })
@@ -36,3 +40,5 @@ if (require.main === module) {
     compose('down', '-v', '--timeout', '5');
   }
 }
+
+if (require.main === module) main();

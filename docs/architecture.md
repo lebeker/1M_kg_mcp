@@ -32,18 +32,21 @@ Web and MCP call shared operations for permissions and input binding.
 Models define the data and input schemas. MCP owns tool registration and
 the HTML wrapper. The [registry](../apps/backend/src/operations/registry.ts)
 combines the operation sets from GraphOperations, NodeOperations,
-EdgeOperations, SearchOperations and WidgetOperations. Each set owns its schemas and handlers.
+EdgeOperations, SearchOperations, WidgetOperations and TemplateOperations. Each set owns its schemas and handlers.
 The transports pass the caller at execution time. Add a new operation to
 its model's set and expose its HTTP route. MCP registers the set automatically.
 GraphOperations handles graph-wide batches, traversal and exchange.
 WidgetOperations also uses NodeOperations to resolve bindings.
+The root server mounts the [template launch routes](./templates.md#m7-calls)
+alongside MCP even when the general web API is disabled. The launch controller
+uses TemplateOperations to check access and load the current graph and modules.
 
 The local server injects one configured User into both transports. Hosted requests
 remain blocked until per-request authentication is implemented.
 
 ## Persistent storage
 
-PostgreSQL owns accounts and private widgets. Dgraph owns graph roots,
+PostgreSQL owns accounts, private widgets and templates. Dgraph owns graph roots,
 memberships and content. Dgraph binds the requested graph through the
 caller's access edge and checks its role in the same Dgraph transaction.
 [M5 search](m5.md) stores passage embeddings in Dgraph and scores the authorized

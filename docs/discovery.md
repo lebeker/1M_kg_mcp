@@ -22,11 +22,12 @@ problems. The structural matching algorithm remains open.
 
 ## Application and capability discovery
 
-Widget input binding is not the entire application-selection workflow.
-The KG skill also needs to discover full applications by task and inspect
-their graph conventions and required/recommended agent capabilities, as it
-does with local app declarations. Return that information without claiming
-that those capabilities are installed in the host. See the
+For a full application, pass the structured content of `listTemplates` to
+the KG skill’s `suggest-hosted` command. It matches keywords and Unicode words
+in titles and purposes, including short terms. Unranked declarations remain
+available for inspection. Check graph conventions, required capabilities and
+optional recommendations before [launching the template](./templates.md#m7-calls).
+A missing local skill file leaves host availability unknown. See the
 [client contract](./skill-integration.md#additional-agent-capabilities).
 
 ## POC check
@@ -46,7 +47,7 @@ Register [the publications example](../examples/publications.json) with
 It returns IDs, names, named inputs and browser dependencies. Use `getWidget`
 to inspect code. JavaScript dependencies describe the browser runtime. They
 make no claims about agent tools or installed KG apps. Full application
-registration belongs to M7.
+registration uses [createTemplate](./templates.md#m7-calls).
 
 Each required input takes one of these forms:
 
@@ -179,7 +180,7 @@ cannot assign roles.
 [PR #8](https://github.com/lebeker/1M_kg_mcp/pull/8) completed M6.
 The production build and all 44 backend tests passed. Chromium checks
 covered widget suggestions on graphs with 2 and 5,002 nodes. Hosted
-template launch remains part of M7 in the [roadmap](../ROADMAP.md).
+template launch has a [separate M7 check](./templates.md#m7-verification).
 
 The [SDK integration tests](../apps/backend/src/widgets.test.ts) exercise
 the MCP contract with PostgreSQL and Dgraph. They assert what evidence the

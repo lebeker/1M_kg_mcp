@@ -12,8 +12,9 @@ export function failure(error: unknown) {
     if (message === 'Invalid cursor') return { status: 400, message };
     if (message === 'Graph changed, restart pagination') return { status: 409, message };
     if (message === 'Access denied') return { status: 403, message };
-    if (/^(Graph|Node|Edge|Widget) not found$/.test(message)) return { status: 404, message };
+    if (/^(Graph|Node|Edge|Widget|Template) not found$/.test(message)) return { status: 404, message };
     if (message === 'Invalid edge endpoint') return { status: 400, message };
+    if (message === 'Conflicting browser dependencies') return { status: 409, message };
     if (message.startsWith('Duplicate ') || message === 'Graph ID already in use') return { status: 409, message };
   }
   return { status: 500, message: 'Operation failed' };

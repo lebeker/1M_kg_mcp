@@ -21,3 +21,4 @@ tracks delivery stages. Deferred ideas stay with their design notes.
 - [M5 search storage decision](./search-storage.md) — Why Dgraph replaced pgvector, benchmark history and scaling limits.
 - [M5 search and discovery](m5.md) — Search, index maintenance and browser verification.
 - [M6 widget discovery](./discovery.md#m6-widget-calls) — Review candidates, bind named roles and [verify display in an MCP Apps host](./discovery.md#direct-selection-in-the-apps-host).
+- [M7 hosted applications](./templates.md#m7-calls) — Register a template, choose it with the KG skill and [verify browser launch](./templates.md#m7-verification).

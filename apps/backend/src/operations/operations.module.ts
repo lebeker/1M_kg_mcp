@@ -6,11 +6,13 @@ import { GraphOperations } from './graph';
 import { NodeOperations } from './node';
 import { OperationRegistry } from './registry';
 import { SearchOperations } from './search';
+import { TemplateOperations } from './templates';
 import { WidgetOperations } from './widgets';
 
 @Module({
   imports: [StorageModule],
-  providers: [InputResolver, GraphOperations, NodeOperations, EdgeOperations, SearchOperations, WidgetOperations, OperationRegistry],
-  exports: [OperationRegistry, WidgetOperations],
+  providers: [TemplateOperations, InputResolver, GraphOperations, NodeOperations, EdgeOperations,
+    SearchOperations, WidgetOperations, OperationRegistry],
+  exports: [TemplateOperations, OperationRegistry, WidgetOperations],
 })
 export class OperationsModule {}

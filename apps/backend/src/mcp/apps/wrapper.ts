@@ -1,3 +1,4 @@
+import { installImports } from '../../browser-imports';
 import { MODULE_ORIGIN, version } from '../../config';
 
 const sdk = `${MODULE_ORIGIN}/@modelcontextprotocol/ext-apps@1.7.5/app-with-deps?bundle`;
@@ -22,13 +23,7 @@ app.ontoolresult = async result => {
   const { code, dependencies, props } = result.structuredContent;
   const url = URL.createObjectURL(new Blob([code], {type:"text/javascript"}));
   try {
-    const imports = Object.fromEntries(Object.entries(dependencies).map(([pkg, version]) =>
-      [pkg, "${MODULE_ORIGIN}/" + pkg + "@" + version + (pkg === "react" ? "" : "?external=react")]));
-    imports["react-dom/client"] = "${MODULE_ORIGIN}/react-dom@" + dependencies.react + "/client?external=react";
-    const map = document.createElement("script");
-    map.type = "importmap";
-    map.textContent = JSON.stringify({imports});
-    document.head.append(map);
+    ${installImports}
     const [React, dom, widget] = await Promise.all([import("react"), import("react-dom/client"), import(url)]);
     dom.createRoot(target).render(React.createElement(widget.default, props));
   } catch (error) {
