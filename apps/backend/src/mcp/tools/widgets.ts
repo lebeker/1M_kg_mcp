@@ -1,3 +1,4 @@
+import { MissingInputs, UnresolvedInputs } from '../../operations/binding';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { User } from '../../models/user';
 import { display } from '../../models/widget';
@@ -10,11 +11,21 @@ export function registerWidgetTools(server: McpServer, caller: User, widgets: Wi
   }));
   server.registerTool('displayWidget', {
     annotations: { readOnlyHint: true, openWorldHint: false },
-    description: 'Display a widget using named node IDs or arrays of IDs in one graph.',
+    description: 'Render a graph or provide reviewed named bindings. Use nodeIds only for unambiguous typeOnly inputs. ' +
+      'For selected records inspect each with getNode and bind by evidence. Leave unsupported roles unresolved. ' +
+      'Bind each node input to one UUID or an ordered array for many. Graph inputs use graphId.',
     inputSchema: display,
     _meta: { ui: { resourceUri: uri } },
   }, async request => {
-    const result = await widgets.resolve(caller, request);
+    let result;
+    try {
+      result = await widgets.resolve(caller, request);
+    } catch (error) {
+      if (!(error instanceof MissingInputs || error instanceof UnresolvedInputs)) throw error;
+      return { isError: true, content: [{ type: 'text', text: error.message }],
+        structuredContent: error instanceof MissingInputs
+          ? { missingInputs: error.missingInputs } : { unresolvedInputs: error.unresolvedInputs } };
+    }
     return { content: [{ type: 'text', text: 'Resolved widget ' + request.widgetId }],
       structuredContent: result };
   });

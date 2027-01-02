@@ -137,6 +137,24 @@ function Relationship({ edge, names }: { edge: Edge; names: Map<string, string> 
   </article>;
 }
 
+type Widget = { widgetId: string; name: string; inputs: Record<string, { description: string }> };
+
+function Suggestions({ ids }: { ids?: string[] }) {
+  const selection = { graphId: selected!, ...(ids && { nodeIds: ids }) };
+  const query = new URLSearchParams({ graphId: selected!, ...(ids && { nodeIds: ids.join(',') }) });
+  const { data, error } = useData<{ widgets: Widget[] }>('/api/widgets?' + query);
+  return <section aria-label={t.widgets}>
+    <h2>{t.widgets}</h2>
+    {!data ? <Status error={error} /> : !data.widgets.length ? <p>{t.noWidgets}</p> :
+      data.widgets.map(({ widgetId, name, inputs }) => <details key={widgetId}>
+        <summary>{name}</summary>
+        {Object.entries(inputs).map(([key, spec]) => <p key={key}>{key} · {spec.description}</p>)}
+        <p>{t.display}</p>
+        <code>{JSON.stringify({ widgetId, ...selection })}</code>
+      </details>)}
+  </section>;
+}
+
 function Fragment({ id }: { id: string }) {
   const { data, error } = useData<{ edge: Edge }>(path + '/edges/' + encodeURIComponent(id));
   if (!data) return <Status error={error} />;
@@ -149,7 +167,8 @@ function Target({ edge }: { edge: Edge }) {
   if (!data) return <Status error={error} />;
   return <><h2>{t.matched}</h2>
     <Relationship edge={edge} names={new Map([[edge.fromNodeId, t.here], [edge.toNodeId, data.node.label]])} />
-    <p>{data.node.description}</p></>;
+    <p>{data.node.description}</p>
+    <Suggestions ids={[edge.fromNodeId, edge.toNodeId]} /></>;
 }
 
 function Neighbors({ depth }: { depth: number }) {
@@ -186,7 +205,7 @@ function NodeView({ id }: { id: string }) {
   return <>
     <small>{node.kind}</small><h1>{node.label}</h1><p>{node.description}</p>
     <Properties fields={node.properties} />
-    {edgeId && <Fragment id={edgeId} />}
+    {edgeId ? <Fragment id={edgeId} /> : <Suggestions ids={[id]} />}
     <h2>{t.edges} · {depth === 1 ? t.one : t.two}</h2>
     <button onClick={() => setDepth(depth === 1 ? 2 : 1)}>{depth === 1 ? t.expand : t.collapse}</button>
     <Neighbors depth={depth} key={depth} />
@@ -200,6 +219,7 @@ function GraphView() {
   if (!data) return <Status error={error} />;
   return <><h1>{data.title}</h1><p>{data.description}</p>
     <a href={'?graphId=' + selected}>{t.within}</a>
+    <Suggestions />
     <h2>{t.nodes}</h2>
     {data.nodes.map(n => <p key={n.nodeId}><a href={nodeLink(n.nodeId)}>{n.label}</a> · {n.kind}</p>)}
     <nav>{offset > 0 && <a href={explore({ page: String(Math.max(0, offset - 30)) })}>← {t.previous}</a>}

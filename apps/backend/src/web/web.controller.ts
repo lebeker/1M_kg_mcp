@@ -97,6 +97,12 @@ export class WebController {
   @Delete('graphs/:graphId/edges/:id')
   deleteEdge(@Param() params: BodyData) { return this.run('deleteEdge', params); }
 
+  @Get('widgets')
+  widgets(@Query() query: Record<string, string>) {
+    return this.run('listWidgets', { ...query,
+      nodeIds: typeof query.nodeIds === 'string' ? query.nodeIds.split(',') : query.nodeIds });
+  }
+
   @Post('widgets')
   createWidget(@Body() body: unknown) { return this.run('createWidget', body); }
 

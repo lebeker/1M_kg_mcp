@@ -19,6 +19,13 @@ export class Widgets {
     return id;
   }
 
+  async list(owner: string) {
+    const { rows } = await this.db.query<Omit<Widget, 'code'>>(`
+      SELECT widget_id AS "widgetId", name, inputs, dependencies
+      FROM widgets WHERE owner_id=$1 ORDER BY name, widget_id`, [uuid.parse(owner)]);
+    return rows;
+  }
+
   async find(owner: string, id: string) {
     if (!uuid.safeParse(id).success) return;
     const { rows } = await this.db.query<Widget>(`

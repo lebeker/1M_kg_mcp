@@ -16,6 +16,9 @@ and [design decisions](docs/index.md).
 ## Run locally
 
 Use Node.js 22.13+, pnpm 10.32.1 and Docker Compose v2.
+For widget requests, the calling agent reviews M5 evidence and supplies
+bindings. The backend uses the existing search embedding model and requires
+no generative model service.
 
 ```sh
 pnpm install --frozen-lockfile
@@ -39,3 +42,6 @@ or test run needs network access to cache the embedding model.
 
 See [M3 setup and measurements](docs/m3.md) and the historical
 [M2 host verification](docs/m2.md).
+
+See [M6 widget discovery](docs/discovery.md#m6-widget-calls) for selection,
+subject search and MCP App display.

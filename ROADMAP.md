@@ -16,6 +16,11 @@ The [search storage decision](docs/search-storage.md) records why the original
 pgvector plan was replaced by authorization-scoped Dgraph scoring and the
 limits of the measurements.
 
+**M6 complete.** [Widget discovery and input binding](docs/discovery.md#m6-widget-calls)
+passed [verification](docs/discovery.md#m6-verification) in
+[PR #8](https://github.com/lebeker/1M_kg_mcp/pull/8). Stage 3 continues
+with M7, which adds hosted templates and the full browser launch check.
+
 Each stage ends with a working result that the next stage can build on.
 
 | Stage | Milestones | Result |
@@ -150,16 +155,20 @@ selects a widget, displays it in an MCP App and reuses it in a browser app.
 
 ### M6 · Discover widgets and resolve their inputs · requires M2 and M5
 
-- Implement [input binding](docs/discovery.md) for a single typed node,
-  a list of typed nodes or a graph description using M5 search.
-- Expose available widgets, interfaces and dependencies through MCP.
-  Given selected data, suggest compatible widgets in the web UI.
-- Given a widget and a subject, resolve its named inputs and display the
-  result through M2. Show missing inputs when a match is incomplete.
+- `listWidgets` exposes private widget interfaces and dependencies.
+  The web UI suggests widgets that can display the current graph, node
+  or fragment directly.
+- `findWidgetInputs` returns paginated M5 evidence for each input. The
+  calling agent reviews the records and supplies named bindings to
+  `displayWidget`. One record may satisfy multiple roles.
+- [Direct node selections](docs/discovery.md#direct-selections) require
+  unambiguous `typeOnly` inputs. Ambiguous selections return unresolved
+  names without widget code or props.
 
 **Exit** — The same widget works from a data selection and from a subject
-request. The agent supplies neither hand-picked node IDs nor field mappings
-for the subject request.
+request. The user supplies neither node IDs nor field mappings. The agent
+reviews evidence across accessible graphs, chooses one complete set of
+inputs and submits the bindings through MCP.
 
 ### M7 · Launch a hosted template · requires M6
 
